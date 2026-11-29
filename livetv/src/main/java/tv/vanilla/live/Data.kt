@@ -386,18 +386,26 @@ fun channelsForGame(game: Game, channels: List<Channel>, epg: Map<String, List<P
     val names = normalizedNames(channels)
     val teamsA = listOf(game.away.shortName, game.away.name).map(::norm).filter { it.isNotBlank() }
     val teamsH = listOf(game.home.shortName, game.home.name).map(::norm).filter { it.isNotBlank() }
+    // Cheap substring check on the nickname ("49ers") before the regex normalising, which is slow across 30k+ guides.
+    val keyA = norm(game.away.shortName).substringAfterLast(' ')
+    val keyH = norm(game.home.shortName).substringAfterLast(' ')
     fun airs(ch: Channel) = epg[ch.tvgId]?.any { pr ->
         pr.start <= now + 30 * 60_000 && pr.stop > now && run {
-            val h = " ${norm(pr.title + " " + pr.desc)} "
-            teamsA.any { h.contains(" $it ") } && teamsH.any { h.contains(" $it ") }
+            val raw = (pr.title + " " + pr.desc).lowercase()
+            (keyA.isEmpty() || raw.contains(keyA)) && (keyH.isEmpty() || raw.contains(keyH)) && run {
+                val h = " ${norm(raw)} "
+                teamsA.any { h.contains(" $it ") } && teamsH.any { h.contains(" $it ") }
+            }
         }
     } == true
     fun tok(i: Int, n: String) = n.isNotEmpty() && " ${names[i]} ".contains(" $n ")
     // Streaming-only networks ("ESPN+", "Peacock") would otherwise match the linear channel of a similar name.
     val linear = game.networks.filter { !it.trim().endsWith("+") }.flatMap { listOf(it) + (aliases[it] ?: emptyList()) }.map(::norm).toSet()
+    // Free ad-supported channels (Tubi's "FOX LOCAL") carry news, not the game, even when their guide lists it.
+    val fast = Regex("""^(tubi|pluto|samsung|roku|plex|xumo|local now|stirr|vizio)\b""")
     val home = market(game.home)
     val away = market(game.away)
-    fun rank(i: Int) = (if (tok(i, home)) 0 else if (tok(i, away)) 1 else 2) * 3 +
+    fun rank(i: Int) = (if (fast.containsMatchIn(names[i])) 100 else 0) + (if (tok(i, home)) 0 else if (tok(i, away)) 1 else 2) * 3 +
         (if (names[i] in linear) 0 else if (linear.any { tok(i, it) }) 1 else 2)
     return channels.indices.filter { airs(channels[it]) }.sortedBy(::rank).map { channels[it] }.distinctBy { it.url }
 }

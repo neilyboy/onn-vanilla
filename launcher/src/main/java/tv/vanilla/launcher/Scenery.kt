@@ -37,6 +37,12 @@ object Scenery {
         return f.toURI().toString()
     }
 
+    /** Copies the wallpaper Home shows to the file Live TV reads through WallpaperProvider. */
+    fun share(ctx: Context, uri: String?) {
+        val out = File(ctx.filesDir, WallpaperProvider.FILE)
+        runCatching { if (uri == null) out.delete() else File(java.net.URI(uri)).copyTo(out, overwrite = true) }
+    }
+
     fun render(spec: String, t: VanillaTheme, w: Int, h: Int): Bitmap? {
         val (kind, seed) = parse(spec) ?: return null
         val r = Random(seed.toLong() * 7919)

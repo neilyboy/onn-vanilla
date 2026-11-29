@@ -74,6 +74,7 @@ fun LauncherScreen(
     val sceneCtx = LocalContext.current
     val scene by produceState<String?>(null, look.wallpaper, theme.accent, theme.background) {
         value = look.wallpaper?.let { s -> withContext(Dispatchers.Default) { runCatching { Scenery.file(sceneCtx, s, theme) }.getOrNull() } }
+        withContext(Dispatchers.IO) { Scenery.share(sceneCtx, value) }
     }
     val walls = scene?.let { listOf(it) } ?: activity.wallpapers.value
     val homePresses = activity.homePresses.intValue

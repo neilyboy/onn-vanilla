@@ -506,6 +506,7 @@ class MainActivity : ComponentActivity() {
     val mvPicker = mutableStateOf(false)
     /** Set by the visible tab: handles Back first (e.g. guide grid → group chips); false lets Back go to the tab bar. */
     var tabBack: (() -> Boolean)? = null
+    val tabDown = mutableStateOf<FocusRequester?>(null)
 
     /** Up to 4 channels side by side; each uses one provider stream. */
     fun startMultiview(picks: List<Pair<Channel, String>>) {

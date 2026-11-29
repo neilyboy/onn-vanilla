@@ -114,13 +114,14 @@ fun LiveApp(a: MainActivity) {
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density * look.scale * BASE_SCALE, d.fontScale * look.text)) {
     Box(Modifier.fillMaxSize().background(backdrop(look, accent))) {
+        if (look.background == "home") AsyncImage("$HOME_WALL?t=${a.resumeTick.intValue}", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = look.wallOpacity / 100f)
         a.sourceForm.value?.let { SourceForm(a, it, accent) }
         if (a.status.value == "setup") { SetupScreen(a, accent); return@Box }
         a.pinFor.value?.let { p -> PinPad("Enter PIN for ${p.name}", p.pin.length, accent, a::unlock) { a.pinFor.value = null }; return@Box }
         if (a.showPicker.value) { ProfilePicker(a); return@Box }
         Column(Modifier.fillMaxSize()) {
             val tabs = Tab.entries.filter { c?.vodSources?.isNotEmpty() == true || (it != Tab.Movies && it != Tab.Series) }
-            TopBar(tabs, tab, accent, a.profile.value, a.profileIndex(), tabReq, { topFocused = it }, { a.cycleProfile() }) { tab = it }
+            TopBar(tabs, tab, accent, a.profile.value, a.profileIndex(), tabReq, a.tabDown.value, { topFocused = it }, { a.cycleProfile() }) { tab = it }
             val s = a.status.value
             if (s.isNotBlank()) Text(s, color = Palette.sub, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 48.dp, vertical = 4.dp))
             Crossfade(tab, label = "tab") { t ->
@@ -152,7 +153,7 @@ fun LiveApp(a: MainActivity) {
 }
 
 @Composable
-private fun TopBar(tabs: List<Tab>, tab: Tab, accent: Color, profile: Profile, profileIdx: Int, req: Map<Tab, FocusRequester>, onFocusIn: (Boolean) -> Unit, onProfile: () -> Unit, onTab: (Tab) -> Unit) {
+private fun TopBar(tabs: List<Tab>, tab: Tab, accent: Color, profile: Profile, profileIdx: Int, req: Map<Tab, FocusRequester>, down: FocusRequester?, onFocusIn: (Boolean) -> Unit, onProfile: () -> Unit, onTab: (Tab) -> Unit) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) { while (true) { now = LocalDateTime.now(); delay(15_000) } }
     Row(
@@ -168,7 +169,7 @@ private fun TopBar(tabs: List<Tab>, tab: Tab, accent: Color, profile: Profile, p
             val selected = t == tab
             Surface(
                 onClick = { onTab(t) },
-                modifier = Modifier.padding(end = 8.dp).focusRequester(req.getValue(t)).onFocusChanged { if (it.isFocused) onTab(t) },
+                modifier = Modifier.padding(end = 8.dp).focusRequester(req.getValue(t)).onFocusChanged { if (it.isFocused) onTab(t) }.focusProperties { if (down != null) this.down = down },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = Color.Transparent,
@@ -570,6 +571,10 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
     var focusedProg by remember { mutableStateOf<Pair<Channel, Programme?>?>(null) }
     val gridState = rememberLazyListState()
     val chipFocus = remember { FocusRequester() }
+    // Up from the sub-chips and Down from the tabs go to the group chips; plain focus search skipped them.
+    var chipOn by remember { mutableStateOf(false) }
+    val chipUp = chipFocus.takeIf { chipOn }
+    DisposableEffect(chipUp) { a.tabDown.value = chipUp; onDispose { if (a.tabDown.value === chipUp) a.tabDown.value = null } }
     var gridFocused by remember { mutableStateOf(false) }
     var toTop by remember { mutableStateOf(0) }
     LaunchedEffect(toTop, selected) { gridState.scrollToItem(0) }
@@ -611,6 +616,7 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
             }
             items(groupNames, key = { it }) { g ->
                 val sel = g == selected
+                if (sel) DisposableEffect(Unit) { chipOn = true; onDispose { chipOn = false } }
                 Surface(
                     onClick = { group = g },
                     modifier = (if (sel) Modifier.focusRequester(chipFocus) else Modifier).onFocusChanged { if (it.isFocused) hovered = g }
@@ -625,9 +631,9 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
                 ) { Text(g, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 1) }
             }
         }
-        if (letters.isNotEmpty()) SubChips(listOf<String?>(null) + letters, letter, { it ?: "All" }, accent, downToNow, nowFocus.takeIf { rows.isNotEmpty() }, first = azFocus) { letter = it }
+        if (letters.isNotEmpty()) SubChips(listOf<String?>(null) + letters, letter, { it ?: "All" }, accent, downToNow, nowFocus.takeIf { rows.isNotEmpty() }, first = azFocus, up = chipUp) { letter = it }
         if (selected == LOCALS_NATIONAL) {
-            SubChips(listOf<String?>(null) + networks, locNet, { it ?: "All networks" }, accent, Modifier, down = stateFocus, first = netFocus) { locNet = it }
+            SubChips(listOf<String?>(null) + networks, locNet, { it ?: "All networks" }, accent, Modifier, down = stateFocus, first = netFocus, up = chipUp) { locNet = it }
             SubChips(listOf<String?>(null) + states, locState, { it ?: "All states" }, accent, downToNow, nowFocus.takeIf { rows.isNotEmpty() }, first = stateFocus) { locState = it }
         }
         // Detail strip for the focused programme
@@ -688,14 +694,14 @@ private val LOCAL_NET_RE = Regex(""":\s*(ABC|CBS|NBC|FOX|PBS|CW|My|IND)\b""")
 fun localNetwork(name: String): String? = LOCAL_NET_RE.find(name)?.groupValues?.get(1)
 
 @Composable
-private fun <T> SubChips(values: List<T>, current: T, label: (T) -> String, accent: Color, modifier: Modifier, down: FocusRequester? = null, first: FocusRequester? = null, onPick: (T) -> Unit) {
+private fun <T> SubChips(values: List<T>, current: T, label: (T) -> String, accent: Color, modifier: Modifier, down: FocusRequester? = null, first: FocusRequester? = null, up: FocusRequester? = null, onPick: (T) -> Unit) {
     LazyRow(modifier.padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(values) { i, v ->
             val sel = v == current
             Surface(
                 onClick = { onPick(v) },
                 modifier = (if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier)
-                    .onFocusChanged { if (it.isFocused) onPick(v) }.focusProperties { if (down != null) this.down = down },
+                    .onFocusChanged { if (it.isFocused) onPick(v) }.focusProperties { if (down != null) this.down = down; if (up != null) this.up = up },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = if (sel) accent.copy(alpha = 0.6f) else Palette.card, focusedContainerColor = Palette.text,
@@ -1096,8 +1102,9 @@ private fun LookTab(a: MainActivity, accent: Color) {
         item { LookRow("Guide shows", "${l.guideHours} hours", accent) { a.setLook(l.copy(guideHours = Look.HOURS.next(l.guideHours))) } }
         item { LookRow("Guide channel logos", if (l.guideLogos) "On" else "Off", accent) { a.setLook(l.copy(guideLogos = !l.guideLogos)) } }
         item { LookRow("Accent color", Look.ACCENTS.firstOrNull { it.first == l.accent }?.second ?: l.accent, accent, Modifier.focusRequester(accReq), swatch = accent) { pick = "accent" } }
-        item { LookRow("Background", l.background.replaceFirstChar { it.uppercase() }, accent, Modifier.focusRequester(bgReq), swatch = Palette.bg) {
+        item { LookRow("Background", if (l.background == "home") "Home wallpaper" else l.background.replaceFirstChar { it.uppercase() }, accent, Modifier.focusRequester(bgReq), swatch = Palette.bg) {
             pick = "background" } }
+        if (l.background == "home") item { LookRow("Wallpaper strength", "${l.wallOpacity}%", accent) { a.setLook(l.copy(wallOpacity = Look.WALL_OPACITY.next(l.wallOpacity))) } }
         item {
             val kids = a.profile.value.kids
             LookRow("Adult channels in guide", if (kids) "Hidden for ${a.profile.value.name}" else if (l.adult) "Shown" else "Hidden", accent) {
@@ -1122,7 +1129,8 @@ private fun LookTab(a: MainActivity, accent: Color) {
         val back = { runCatching { (if (what == "accent") accReq else bgReq).requestFocus() }; scope.launch { delay(40); pick = null }; Unit }
         val cfgAccent = parseColor(a.config.value?.accent ?: "", Palette.live)
         val opts = if (what == "accent") Look.ACCENTS.map { (k, n) -> Triple(k, n, SolidColor(if (k.isBlank()) cfgAccent else parseColor(k, cfgAccent)) as Brush) }
-            else Look.BACKGROUNDS.map { (k, t) -> Triple(k, k.replaceFirstChar { it.uppercase() }, backdrop(Look(background = k), accent, t.first)) }
+            else listOf(Triple("home", "Home wallpaper", Brush.linearGradient(listOf(lerp(accent, Color.Black, 0.3f), Color(0xFF223A52), Color(0xFF0B0D12))) as Brush)) +
+                Look.BACKGROUNDS.map { (k, t) -> Triple(k, k.replaceFirstChar { it.uppercase() }, backdrop(Look(background = k), accent, t.first)) }
         DisposableEffect(what) {
             val h: () -> Boolean = { back(); true }
             a.tabBack = h
@@ -1506,3 +1514,6 @@ private fun PickRow(label: String, sub: String?, n: Int, accent: Color, onClick:
         }
     }
 }
+
+/** Home's current wallpaper, shared by Vanilla Home. */
+const val HOME_WALL = "content://tv.vanilla.launcher.wallpaper/current.jpg"

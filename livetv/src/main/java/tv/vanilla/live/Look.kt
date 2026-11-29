@@ -18,6 +18,8 @@ data class Look(
     val layout: String = "classic",
     /** Home screen "On now": "" recent + favorites, "fav" favorites only, "group:<name>" a guide group. */
     val onNow: String = "",
+    /** How strongly Home's wallpaper shows through when background is "home", in percent. */
+    val wallOpacity: Int = 50,
 ) {
     val rowHeightDp get() = listOf(50, 62, 80)[rows.coerceIn(0, 2)]
 
@@ -25,7 +27,7 @@ data class Look(
         context.getSharedPreferences("look", Context.MODE_PRIVATE).edit()
             .putFloat("scale", scale).putFloat("text", text).putInt("rows", rows).putInt("hours", guideHours)
             .putString("accent", accent).putString("background", background).putBoolean("logos", guideLogos)
-            .putInt("hero", hero).putBoolean("adult", adult).putBoolean("empty", emptySlots).putString("layout", layout).putString("onnow", onNow).apply()
+            .putInt("hero", hero).putBoolean("adult", adult).putBoolean("empty", emptySlots).putString("layout", layout).putString("onnow", onNow).putInt("wall", wallOpacity).apply()
     }
 
     companion object {
@@ -33,6 +35,7 @@ data class Look(
         val TEXTS = listOf(0.9f to "Small", 1f to "Normal", 1.15f to "Large", 1.3f to "Extra large")
         val ROWS = listOf("Compact", "Normal", "Large")
         val HOURS = listOf(2, 3, 4)
+        val WALL_OPACITY = listOf(20, 35, 50, 65, 80, 100)
         val HEROES = listOf("Off", "Compact", "Large")
         val LAYOUTS = linkedMapOf("classic" to "Classic grid", "river" to "River: what's on now, by topic", "surf" to "Surf: full-screen channel flipping")
         val ACCENTS = listOf(
@@ -77,7 +80,7 @@ data class Look(
             return Look(
                 p.getFloat("scale", 1f), p.getFloat("text", 1f), p.getInt("rows", 1), p.getInt("hours", 3),
                 p.getString("accent", "") ?: "", p.getString("background", "midnight") ?: "midnight", p.getBoolean("logos", true),
-                p.getInt("hero", 1), p.getBoolean("adult", true), p.getBoolean("empty", false), p.getString("layout", "classic") ?: "classic", p.getString("onnow", "") ?: "",
+                p.getInt("hero", 1), p.getBoolean("adult", true), p.getBoolean("empty", false), p.getString("layout", "classic") ?: "classic", p.getString("onnow", "") ?: "", p.getInt("wall", 50),
             )
         }
 

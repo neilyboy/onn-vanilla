@@ -102,9 +102,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lookSection(a: MainAc
 
 private fun androidx.compose.foundation.lazy.LazyListScope.layoutSection(a: MainActivity, theme: VanillaTheme, onEditLayout: () -> Unit) {
     val look = a.look.value
-    val grid = a.preset != "minimal"
+    val grid = a.preset == "grid"
     heading("Home layout")
-    item { SetRow("Layout", if (grid) "Widgets" else "Minimal (clock and apps)", theme) { a.setLook(look.copy(preset = if (grid) "minimal" else "grid")) } }
+    item {
+        SetRow("Layout", LAYOUTS[a.preset] ?: "Widgets", theme) {
+            val keys = LAYOUTS.keys.toList()
+            a.setLook(look.copy(preset = keys[(keys.indexOf(a.preset) + 1) % keys.size]))
+        }
+    }
     if (grid) item { SetRow("Edit layout", "Move and resize widgets", theme, onClick = onEditLayout) }
     heading("Smart layouts")
     item { SetRow("Game day mode", if (look.gameDay) "On: Home becomes a game hub while your team plays" else "Off", theme) { a.setLook(look.copy(gameDay = !look.gameDay)) } }
@@ -128,7 +133,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.widgetsSection(a: Mai
             SetRow(w.name, if (on) "On" else "Off", theme) {
                 if (on) a.setCells(a.cells.filter { it.id != w.id })
                 else {
-                    if (a.preset == "minimal") a.setLook(a.look.value.copy(preset = "grid"))
+                    if (a.preset != "grid") a.setLook(a.look.value.copy(preset = "grid"))
                     val next = placeNew(a.cells, w)
                     if (next == null) Toast.makeText(a, "No room left. Remove a widget first.", Toast.LENGTH_SHORT).show()
                     else a.setCells(next)

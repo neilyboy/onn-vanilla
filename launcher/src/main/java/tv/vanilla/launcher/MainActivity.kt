@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
 
     /** The layout in use: this part of the day's (when time-of-day layouts are on), the one edited on the TV, or the setup app's. */
     val cells: List<Cell> get() {
-        if (preset == "minimal") return emptyList()
+        if (preset != "grid") return emptyList()
         if (look.value.timeOfDay) slotCells.value[period.value]?.let { return it }
         return localCells.value ?: defaultCells(config.value?.widgets.orEmpty())
     }

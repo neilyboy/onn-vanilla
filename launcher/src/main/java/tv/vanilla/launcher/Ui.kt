@@ -86,9 +86,18 @@ fun LauncherScreen(
     var showAdd by remember { mutableStateOf(false) }
     val apps = activity.dock.value ?: cfg.apps
     val firstTile = remember { FocusRequester() }
+    val dock: @Composable () -> Unit = {
+        Dock(
+            apps, activity, theme, look.iconDp.dp, firstTile, cfg.showSettings,
+            onLaunch = onLaunch, onLongApp = { editing = it }, onAdd = { showPicker = true },
+            onGear = { showSettings = true }, onGearLong = onSettings,
+        )
+    }
     val cells = activity.cells
-    val grid = activity.preset != "minimal" && cells.isNotEmpty()
-    val liveGame = if (look.gameDay && activity.preset != "minimal") activity.glance.value?.games?.firstOrNull { it.fav && it.state == "in" } else null
+    val layout = activity.preset
+    val grid = layout == "grid" && cells.isNotEmpty()
+    var hero by remember { mutableStateOf<Hero?>(null) }
+    val liveGame = if (look.gameDay && layout == "grid") activity.glance.value?.games?.firstOrNull { it.fav && it.state == "in" } else null
 
     // Keys pressed inside dialogs don't reach the activity, so no photo frame while a menu or zoom view is open.
     val overlay = showSettings || zoom != null || menuFor != null || showAdd || showPicker || editing != null || showSetup || edit != null
@@ -143,7 +152,9 @@ fun LauncherScreen(
                 if (ev.key == Key.Menu) { showSettings = true; true } else false
             }
     ) {
-        Background(cfg, theme, if (idle && activity.photos.value.isNotEmpty()) activity.photos.value else walls, idle && activity.photos.value.isNotEmpty())
+        val art = if (layout == "ambient") activity.photos.value.ifEmpty { walls } else walls
+        Background(if (layout == "ambient") cfg.copy(wallpaperMode = "photos", kenBurns = true) else cfg, theme, if (idle && activity.photos.value.isNotEmpty()) activity.photos.value else art, idle && activity.photos.value.isNotEmpty())
+        if (layout == "cinema" && !idle) CinemaBackdrop(hero, theme)
 
         // Legibility scrims
         Box(
@@ -158,23 +169,22 @@ fun LauncherScreen(
         )
 
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 32.dp)) {
-            if (idle) Row(Modifier.fillMaxWidth()) { Spacer(Modifier.weight(1f)); ClockWeather(cfg, theme, weather, compact = true) }
+            if (!idle && layout == "ambient") { AmbientHome(activity, cfg, theme, { zoom = it }, dock, Modifier.weight(1f).fillMaxWidth()); return@Column }
+            if (!idle && layout == "cinema") Row(Modifier.fillMaxWidth()) { Spacer(Modifier.weight(1f)); ClockWeather(cfg, theme, weather, compact = true) }
+            else if (!idle && layout == "spotlight") Unit
+            else if (idle) Row(Modifier.fillMaxWidth()) { Spacer(Modifier.weight(1f)); ClockWeather(cfg, theme, weather, compact = true) }
             else Header(cfg, theme, weather, cfg.greeting) { if (!activity.widgetOn("calendar")) Agenda(activity.agenda.value, theme) }
             activity.alerts.value.firstOrNull()?.let { AlertBanner(it, activity.alerts.value.size, theme) }
             when {
                 idle -> Spacer(Modifier.weight(1f))
+                layout == "cinema" -> CinemaHome(activity, theme, hero, { hero = it }, Modifier.weight(1f).fillMaxWidth())
+                layout == "spotlight" -> SpotlightHome(activity, cfg, theme, { zoom = it }, Modifier.weight(1f).fillMaxWidth().padding(vertical = 18.dp))
                 liveGame != null -> GameDay(liveGame, activity, cfg, theme, null, Modifier.weight(1f).fillMaxWidth().padding(vertical = 18.dp), { zoom = it }, { menuFor = it })
                 grid -> WidgetGrid(activity, cfg, theme, cells, edit, Modifier.weight(1f).fillMaxWidth().padding(vertical = 18.dp), { zoom = it }, { menuFor = it })
                 else -> Spacer(Modifier.weight(1f))
             }
-            if (!idle && !activity.widgetOn("news")) NewsStrip(activity.news.value, theme)
-            AnimatedVisibility(visible = !idle && edit == null, enter = fadeIn(tween(400)), exit = fadeOut(tween(800))) {
-                Dock(
-                    apps, activity, theme, look.iconDp.dp, firstTile, cfg.showSettings,
-                    onLaunch = onLaunch, onLongApp = { editing = it }, onAdd = { showPicker = true },
-                    onGear = { showSettings = true }, onGearLong = onSettings,
-                )
-            }
+            if (!idle && layout != "cinema" && layout != "spotlight" && !activity.widgetOn("news")) NewsStrip(activity.news.value, theme)
+            if (layout != "ambient" || idle) AnimatedVisibility(visible = !idle && edit == null, enter = fadeIn(tween(400)), exit = fadeOut(tween(800))) { dock() }
         }
         edit?.let { EditBar(it.second, widgetName(it.first), Modifier.align(Alignment.TopCenter).padding(top = 28.dp)) }
 
@@ -276,7 +286,7 @@ private fun Background(cfg: LauncherConfig, theme: VanillaTheme, walls: List<Str
 }
 
 @Composable
-private fun ClockWeather(cfg: LauncherConfig, theme: VanillaTheme, weather: Weather?, compact: Boolean) {
+internal fun ClockWeather(cfg: LauncherConfig, theme: VanillaTheme, weather: Weather?, compact: Boolean) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {

@@ -22,6 +22,8 @@ class HomeButtonService : AccessibilityService() {
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
         if (e.keyCode != KeyEvent.KEYCODE_HOME || released(this)) return false
+        // While the box sleeps, let Android handle Home so the press wakes it; the stock home window it opens is redirected here.
+        if (!(getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) return false
         visitingStock = false
         if (e.action == KeyEvent.ACTION_UP) goHome()
         return true

@@ -145,6 +145,7 @@ func updateApps(a ADB, log logger) error {
 		}
 	}
 	allowSelfUpdate(a)
+	keepAwake(a)
 	homeButtonOn(a)
 	return nil
 }
@@ -152,6 +153,32 @@ func updateApps(a ADB, log logger) error {
 // allowSelfUpdate lets Vanilla Home install app updates from Settings → System → Updates.
 func allowSelfUpdate(a ADB) {
 	_, _ = a.sh("appops", "set", launcherPkg, "REQUEST_INSTALL_PACKAGES", "allow")
+}
+
+// keepAwake stops the box from sleeping (a sleeping box can miss its remote and Rooms) and shows
+// Google's art screensaver when idle, unless the owner already picked a screensaver.
+func keepAwake(a ADB) {
+	// Older setups removed Google's screensaver; without it Android skips the screensaver and sleeps.
+	for _, pkg := range []string{"com.google.android.apps.tv.dreamx", "com.google.android.backdrop"} {
+		_, _ = a.sh("cmd", "package", "install-existing", pkg)
+	}
+	_, _ = a.sh("settings", "put", "secure", "sleep_timeout", "-1")
+	_, _ = a.sh("settings", "put", "secure", "screensaver_enabled", "1")
+	_, _ = a.sh("settings", "put", "secure", "screensaver_activate_on_sleep", "1")
+	dreams, _ := a.sh("cmd", "package", "query-services", "--components", "-a", "android.service.dreams.DreamService")
+	if cur, _ := a.sh("settings", "get", "secure", "screensaver_components"); strings.TrimSpace(cur) != "" && strings.Contains(dreams, strings.TrimSpace(cur)) {
+		return
+	}
+	for _, c := range strings.Fields(dreams) {
+		if strings.Contains(c, "Backdrop") {
+			_, _ = a.sh("settings", "put", "secure", "screensaver_components", c)
+			return
+		}
+	}
+	// Some Google TV builds hide their Backdrop service from that query.
+	if out, _ := a.sh("dumpsys package com.google.android.apps.tv.dreamx | grep -m1 service.Backdrop"); strings.Contains(out, "dreamx/.service.Backdrop") {
+		_, _ = a.sh("settings", "put", "secure", "screensaver_components", "com.google.android.apps.tv.dreamx/.service.Backdrop")
+	}
 }
 
 // homeButtonOn (re)enables the accessibility service that sends the Home button to Vanilla Home.

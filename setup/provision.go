@@ -243,6 +243,7 @@ func provision(o ProvisionOpts, s Setup, log logger) error {
 			log("  Home button service, app updates from the TV")
 			homeButtonOn(a)
 			allowSelfUpdate(a)
+			keepAwake(a)
 		}
 	}
 

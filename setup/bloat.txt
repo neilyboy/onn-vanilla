@@ -7,8 +7,6 @@
 com.spocky.projengmenu | Projectivy Launcher
 com.google.android.tvrecommendations | Home screen recommendations
 com.google.android.leanbacklauncher.recommendations | Leanback recommendations
-com.google.android.backdrop | Ambient mode / Backdrop
-com.google.android.apps.tv.dreamx | Google TV ambient screensaver
 com.google.android.katniss | Google Assistant / voice search
 com.google.android.apps.tv.search | Google TV search
 com.google.android.videos | Google Play Movies & TV

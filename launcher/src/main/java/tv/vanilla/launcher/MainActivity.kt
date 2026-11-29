@@ -57,6 +57,8 @@ class MainActivity : ComponentActivity() {
         if (s == null || (radioOn.value?.url == s.url && radioPlaying.value)) { radioPlayer?.stop(); radioOn.value = null; radioPlaying.value = false; return }
         val p = radioPlayer ?: androidx.media3.exoplayer.ExoPlayer.Builder(this)
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            // Holds a wake and Wi-Fi lock while playing, so the radio keeps going behind the screensaver or with the screen off.
+            .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
             .build().also { pl ->
                 radioPlayer = pl
                 pl.addListener(object : androidx.media3.common.Player.Listener {

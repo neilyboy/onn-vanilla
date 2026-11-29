@@ -140,6 +140,7 @@ fun LiveApp(a: MainActivity) {
         }
         if (a.mvPicker.value) MultiviewPicker(a, accent)
         a.cellMenu.value?.let { (ch, p) -> CellMenu(a, ch, p, accent) }
+        a.gameMenu.value?.let { (g, l) -> GameMenu(a, g, l, accent) }
         a.showRemind.value?.let { (t, ch) -> RemindCard(t, ch.name, accent, Modifier.align(Alignment.BottomEnd)) }
         a.kickoff.value?.let { (g, ch) -> KickoffCard(g, ch.name, accent, Modifier.align(Alignment.BottomEnd)) }
         if (a.typed.value.isNotEmpty()) {
@@ -266,14 +267,14 @@ private fun HomeTab(a: MainActivity, c: LiveConfig?, accent: Color) {
     fun focusFor(): FocusRequester? = if (firstTaken) null else { firstTaken = true; first }
 
     LazyColumn(state = listState, modifier = Modifier.onPreviewKeyEvent { touched = true; false }, contentPadding = PaddingValues(top = 14.dp, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        if (featured.size == 1) { val f = focusFor(); item("hero") { Hero(hero!!, favTeams, accent, look.hero == 1, Modifier.focusRequester(f!!)) { a.playGame(hero) } } }
+        if (featured.size == 1) { val f = focusFor(); item("hero") { Hero(hero!!, favTeams, accent, look.hero == 1, Modifier.focusRequester(f!!), onLong = { a.gameOptions(hero) }) { a.playGame(hero) } } }
         else if (featured.size > 1) {
             val f = focusFor()
             item("heroes") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     items(featured.size, key = { featured[it].league + featured[it].id }) { i ->
                         val g = featured[i]
-                        Hero(g, favTeams, accent, true, if (i == 0) Modifier.focusRequester(f!!) else Modifier, width = 470.dp) { a.playGame(g) }
+                        Hero(g, favTeams, accent, true, if (i == 0) Modifier.focusRequester(f!!) else Modifier, width = 470.dp, onLong = { a.gameOptions(g) }) { a.playGame(g) }
                     }
                 }
             }
@@ -298,11 +299,12 @@ private fun Shelf(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Hero(g: Game, favs: Set<String>, accent: Color, compact: Boolean, modifier: Modifier, width: Dp? = null, onClick: () -> Unit) {
+private fun Hero(g: Game, favs: Set<String>, accent: Color, compact: Boolean, modifier: Modifier, width: Dp? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val awayC = parseColor(g.away.color, Palette.card)
     val homeC = parseColor(g.home.color, Palette.card)
     Surface(
         onClick = onClick,
+        onLongClick = onLong,
         modifier = (if (width != null) modifier.width(width) else modifier.padding(horizontal = 48.dp).fillMaxWidth()).height(if (compact) 150.dp else 260.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Palette.card, focusedContainerColor = Palette.card),
@@ -372,7 +374,7 @@ private fun GameShelf(title: String, list: List<Game>, favs: Set<String>, accent
     Shelf(title) {
         LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             if (a != null && multiview) item("multiview") { MultiviewCard(MultiviewActivity.MAX, accent) { a.mvPicker.value = true } }
-            items(list, key = { it.league + it.id }) { g -> GameCard(g, favs, accent, Modifier, gameKey(g) in rem, { a?.toggleReminder(g) }) { onPlay(g) } }
+            items(list, key = { it.league + it.id }) { g -> GameCard(g, favs, accent, Modifier, gameKey(g) in rem, a?.let { { it.gameOptions(g) } }) { onPlay(g) } }
         }
     }
 }
@@ -410,6 +412,7 @@ private fun GameCard(g: Game, favs: Set<String>, accent: Color, modifier: Modifi
                 Text(g.networks.joinToString(" · ").ifBlank { " " }, color = Palette.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (reminded) Text("REMINDER ON", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 else if (g.state == "pre" && onLong != null) Text("hold OK to remind", color = Palette.text.copy(alpha = 0.4f), fontSize = 11.sp)
+                else if (g.state == "in" && onLong != null) Text("hold OK · all channels", color = Palette.text.copy(alpha = 0.5f), fontSize = 11.sp)
             }
         }
     }
@@ -496,7 +499,7 @@ private fun SportsTab(a: MainActivity, c: LiveConfig?, accent: Color) {
         byLeague.forEach { (league, list) ->
             item(league) {
                 val live = list.count { it.state == "in" }
-                GameShelf((LEAGUE_LABELS[league] ?: league.uppercase()) + if (live > 0) "  ·  $live live" else "", list, favs, accent) { a.playGame(it) }
+                GameShelf((LEAGUE_LABELS[league] ?: league.uppercase()) + if (live > 0) "  ·  $live live" else "", list, favs, accent, a) { a.playGame(it) }
             }
         }
     }
@@ -852,6 +855,13 @@ fun RemindCard(title: String, channel: String, accent: Color, modifier: Modifier
         Text("on $channel", color = Palette.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
         Text("OK to watch  ·  Back to dismiss", color = Color(0x99FFFFFF), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
     }
+}
+
+@Composable
+private fun GameMenu(a: MainActivity, g: Game, list: List<Channel>, accent: Color) {
+    val close = { a.gameMenu.value = null }
+    MenuDialog("${g.away.shortName} @ ${g.home.shortName}", "${list.size} channel${if (list.size == 1) "" else "s"} showing this game · best first",
+        list.map { ch -> ch.name to { close(); a.playGameOn(ch, list) } }, accent, close)
 }
 
 /** Hold OK on a guide show: watch, remind, favorite. */

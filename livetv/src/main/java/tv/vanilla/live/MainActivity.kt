@@ -461,6 +461,23 @@ class MainActivity : ComponentActivity() {
     }
 
     val cellMenu = mutableStateOf<Pair<Channel, Programme?>?>(null)
+    val gameMenu = mutableStateOf<Pair<Game, List<Channel>>?>(null)
+
+    /** Hold OK on a game: upcoming ones toggle a reminder, live ones list every channel showing it. */
+    fun gameOptions(g: Game) {
+        if (g.state == "pre") { toggleReminder(g); return }
+        val c = config.value ?: return
+        lifecycleScope.launch {
+            val l = withContext(Dispatchers.Default) { channelsForGame(g, channels.value, epg.value, c.networkAliases) }
+            if (l.isEmpty()) Toast.makeText(this@MainActivity, "No guide lists this game yet", Toast.LENGTH_LONG).show()
+            else gameMenu.value = g to l.take(8)
+        }
+    }
+
+    fun playGameOn(ch: Channel, alts: List<Channel>) {
+        Repo.gameAlts = (listOf(ch) + alts).map { it.url }.distinct()
+        play(ch)
+    }
     val showRemind = mutableStateOf<Pair<String, Channel>?>(null)
     fun hasShowReminder(ch: Channel, p: Programme) = remindKey(ch, p) in settings.showReminders
     fun toggleShowReminder(ch: Channel, p: Programme) {
@@ -535,7 +552,11 @@ class MainActivity : ComponentActivity() {
     fun playGame(g: Game) {
         val c = config.value ?: return
         lifecycleScope.launch {
-            val ch = withContext(Dispatchers.Default) { findChannelForGame(g, channels.value, epg.value, c.networkAliases) }
+            val (ch, alts) = withContext(Dispatchers.Default) {
+                val l = channelsForGame(g, channels.value, epg.value, c.networkAliases)
+                (l.firstOrNull() ?: findChannelForGame(g, channels.value, epg.value, c.networkAliases)) to l
+            }
+            Repo.gameAlts = alts.map { it.url }
             if (ch != null) play(ch)
             else Toast.makeText(this@MainActivity, "No channel found for ${g.networks.joinToString().ifBlank { g.name }}", Toast.LENGTH_LONG).show()
         }

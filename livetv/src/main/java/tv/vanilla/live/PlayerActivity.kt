@@ -109,6 +109,17 @@ class PlayerActivity : ComponentActivity() {
     // Live TV never gives up on its own: back off to one try every 15 s until the feed returns or you change channel.
     private fun reconnect() {
         window.decorView.removeCallbacks(retune)
+        // A game with other feeds: after two failed reconnects, move to the next channel showing it.
+        val alts = Repo.gameAlts
+        val at = alts.indexOf(Repo.channels.getOrNull(index.intValue)?.url)
+        if (retries >= 2 && at >= 0 && alts.size > 1) {
+            val i = Repo.channels.indexOfFirst { it.url == alts[(at + 1) % alts.size] }
+            if (i >= 0) {
+                android.widget.Toast.makeText(this, "Feed lost · switched to ${Repo.channels[i].name}", android.widget.Toast.LENGTH_LONG).show()
+                tune(i)
+                return
+            }
+        }
         error.value = if (retries < 6) "Reconnecting…" else "Channel not responding · still trying"
         window.decorView.postDelayed(retune, longArrayOf(1_000, 3_000, 8_000).getOrElse(retries) { 15_000 })
         retries++
@@ -239,16 +250,20 @@ class PlayerActivity : ComponentActivity() {
 
     // Catches feeds that died while the player flips between buffering and ready: no new data for 12 s means reconnect.
     private var lastData = -1L
+    private var lastPos = -1L
     private var stuckSince = 0L
     private val watchdog = object : Runnable {
         override fun run() {
             val now = android.os.SystemClock.elapsedRealtime()
             val data = player.contentBufferedPosition
-            if (player.playWhenReady && data == lastData) {
+            val pos = player.currentPosition
+            // Loading pauses once the buffer is full, so only data and playback both standing still means a dead feed.
+            if (player.playWhenReady && data == lastData && pos == lastPos) {
                 if (stuckSince == 0L) stuckSince = now
                 else if (now - stuckSince > 12_000) { stuckSince = 0L; reconnect() }
             } else stuckSince = 0L
             lastData = data
+            lastPos = pos
             window.decorView.postDelayed(this, 3_000)
         }
     }

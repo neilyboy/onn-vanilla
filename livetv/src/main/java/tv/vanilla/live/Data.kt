@@ -373,8 +373,15 @@ private fun normalizedNames(channels: List<Channel>): Array<String> {
     return Array(channels.size) { norm(channels[it].name) }.also { normNames = channels to it }
 }
 
-/** Heavy on big lineups (tens of thousands of channels): call off the main thread. */
-fun findChannelForGame(game: Game, channels: List<Channel>, epg: Map<String, List<Programme>>, aliases: Map<String, List<String>>): Channel? {
+// Team names that aren't their TV market's city.
+private val MARKETS = mapOf("new england" to "boston", "carolina" to "charlotte", "arizona" to "phoenix", "tampa bay" to "tampa",
+    "minnesota" to "minneapolis", "tennessee" to "nashville", "golden state" to "san francisco", "utah" to "salt lake",
+    "colorado" to "denver", "florida" to "miami", "indiana" to "indianapolis", "texas" to "dallas", "la" to "los angeles")
+
+private fun market(t: Team) = norm(t.name).removeSuffix(norm(t.shortName)).trim().let { MARKETS[it] ?: it }
+
+/** Every channel whose guide shows this game now, best first: the home team's local station, then the away team's, then the rest. */
+fun channelsForGame(game: Game, channels: List<Channel>, epg: Map<String, List<Programme>>, aliases: Map<String, List<String>>): List<Channel> {
     val now = System.currentTimeMillis()
     val names = normalizedNames(channels)
     val teamsA = listOf(game.away.shortName, game.away.name).map(::norm).filter { it.isNotBlank() }
@@ -388,10 +395,19 @@ fun findChannelForGame(game: Game, channels: List<Channel>, epg: Map<String, Lis
     fun tok(i: Int, n: String) = n.isNotEmpty() && " ${names[i]} ".contains(" $n ")
     // Streaming-only networks ("ESPN+", "Peacock") would otherwise match the linear channel of a similar name.
     val linear = game.networks.filter { !it.trim().endsWith("+") }.flatMap { listOf(it) + (aliases[it] ?: emptyList()) }.map(::norm).toSet()
-    channels.indices.firstOrNull { names[it] in linear && airs(channels[it]) }?.let { return channels[it] }
-    // Regional games (CBS/FOX Sundays) air on some affiliates only, so a channel whose guide shows this game beats the first "CBS".
-    channels.indices.firstOrNull { i -> linear.any { tok(i, it) } && airs(channels[i]) }?.let { return channels[it] }
-    channels.firstOrNull { airs(it) }?.let { return it }
+    val home = market(game.home)
+    val away = market(game.away)
+    fun rank(i: Int) = (if (tok(i, home)) 0 else if (tok(i, away)) 1 else 2) * 3 +
+        (if (names[i] in linear) 0 else if (linear.any { tok(i, it) }) 1 else 2)
+    return channels.indices.filter { airs(channels[it]) }.sortedBy(::rank).map { channels[it] }.distinctBy { it.url }
+}
+
+/** Heavy on big lineups (tens of thousands of channels): call off the main thread. */
+fun findChannelForGame(game: Game, channels: List<Channel>, epg: Map<String, List<Programme>>, aliases: Map<String, List<String>>): Channel? {
+    channelsForGame(game, channels, epg, aliases).firstOrNull()?.let { return it }
+    val names = normalizedNames(channels)
+    fun tok(i: Int, n: String) = n.isNotEmpty() && " ${names[i]} ".contains(" $n ")
+    val linear = game.networks.filter { !it.trim().endsWith("+") }.flatMap { listOf(it) + (aliases[it] ?: emptyList()) }.map(::norm).toSet()
     for (n in linear) channels.indices.firstOrNull { names[it] == n }?.let { return channels[it] }
     val junk = Regex("""\b(4k|uhd|backup)\b""", RegexOption.IGNORE_CASE)
     for (net in game.networks) {
@@ -528,6 +544,8 @@ object Repo {
     @Volatile var leagues: List<String> = emptyList()
     @Volatile var favTeams: Set<String> = emptySet()
     @Volatile var aliases: Map<String, List<String>> = emptyMap()
+    /** Other feeds of the game being watched (stream URLs, best first), so the player can switch when one dies. */
+    @Volatile var gameAlts: List<String> = emptyList()
     /** Games already announced this session, so Home and the player don't both prompt. */
     val notified: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 

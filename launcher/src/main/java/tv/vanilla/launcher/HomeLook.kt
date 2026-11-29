@@ -21,11 +21,12 @@ data class HomeLook(
     val corners: String = "theme",
     val spacing: String = "normal",
     val titles: Boolean = true,
+    val wallpaper: String? = null,
 ) {
     fun save(p: SharedPreferences) = p.edit()
         .putString("theme", theme).putString("accent", accent).putString("preset", preset)
         .putString("icon_size", iconSize).putBoolean("game_day", gameDay).putBoolean("tod", timeOfDay)
-        .putString("cards", cards).putString("corners", corners).putString("spacing", spacing).putBoolean("titles", titles).apply()
+        .putString("cards", cards).putString("corners", corners).putString("spacing", spacing).putBoolean("titles", titles).putString("wallpaper", wallpaper).apply()
 
     val gapDp get() = when (spacing) { "tight" -> 8; "airy" -> 20; else -> 14 }
 
@@ -49,7 +50,7 @@ data class HomeLook(
         fun load(p: SharedPreferences) = HomeLook(
             p.getString("theme", null), p.getString("accent", null), p.getString("preset", null),
             p.getString("icon_size", "s") ?: "s", p.getBoolean("game_day", true), p.getBoolean("tod", false),
-            p.getString("cards", "theme") ?: "theme", p.getString("corners", "theme") ?: "theme", p.getString("spacing", "normal") ?: "normal", p.getBoolean("titles", true),
+            p.getString("cards", "theme") ?: "theme", p.getString("corners", "theme") ?: "theme", p.getString("spacing", "normal") ?: "normal", p.getBoolean("titles", true), p.getString("wallpaper", null),
         )
     }
 }

@@ -45,7 +45,17 @@ fun RadioWidget(a: MainActivity, theme: VanillaTheme) {
     val on = a.radioOn.value
     val playing = a.radioPlaying.value
     val list = a.radioList.value
-    if (!LocalZoom.current) Column {
+    if (!LocalZoom.current) BoxWithConstraints {
+        if (maxHeight < 64.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StationLogo(on, theme, 24.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(on?.name ?: "Not playing", color = theme.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                Text(if (on == null) "  ·  OK for stations" else if (playing) "  ·  Playing" else "  ·  Paused", color = theme.subText, fontSize = 11.sp, maxLines = 1)
+            }
+            return@BoxWithConstraints
+        }
+        Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StationLogo(on, theme, 40.dp)
             Spacer(Modifier.width(14.dp))
@@ -55,6 +65,7 @@ fun RadioWidget(a: MainActivity, theme: VanillaTheme) {
             }
         }
         if (on == null) list.take(3).forEach { Text("· ${it.name}", color = theme.subText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
+        }
     }
     if (!LocalZoom.current) return
     Column {

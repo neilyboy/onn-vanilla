@@ -54,6 +54,8 @@ import androidx.tv.material3.*
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JTextStyle
@@ -69,7 +71,11 @@ fun LauncherScreen(
     val look = activity.look.value
     val theme = activity.theme
     val weather = activity.weather.value
-    val walls = activity.wallpapers.value
+    val sceneCtx = LocalContext.current
+    val scene by produceState<String?>(null, look.wallpaper, theme.accent, theme.background) {
+        value = look.wallpaper?.let { s -> withContext(Dispatchers.Default) { runCatching { Scenery.file(sceneCtx, s, theme) }.getOrNull() } }
+    }
+    val walls = scene?.let { listOf(it) } ?: activity.wallpapers.value
     val homePresses = activity.homePresses.intValue
 
     val lastInput = activity.lastInput.longValue
@@ -153,7 +159,7 @@ fun LauncherScreen(
             }
     ) {
         val art = if (layout == "ambient") activity.photos.value.ifEmpty { walls } else walls
-        Background(if (layout == "ambient") cfg.copy(wallpaperMode = "photos", kenBurns = true) else cfg, theme, if (idle && activity.photos.value.isNotEmpty()) activity.photos.value else art, idle && activity.photos.value.isNotEmpty())
+        Background(if (layout == "ambient" || scene != null) cfg.copy(wallpaperMode = "photos", kenBurns = cfg.kenBurns || layout == "ambient") else cfg, theme, if (idle && activity.photos.value.isNotEmpty()) activity.photos.value else art, idle && activity.photos.value.isNotEmpty())
         if (layout == "cinema" && !idle) CinemaBackdrop(hero, theme)
 
         // Legibility scrims

@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,6 +35,8 @@ private val PANEL = Color(0xF20B0D12)
 @Composable
 fun HomeSettings(a: MainActivity, onEditLayout: () -> Unit, onAdvanced: () -> Unit, onClose: () -> Unit) {
     var section by remember { mutableStateOf("look") }
+    var pickWall by remember { mutableStateOf(false) }
+    if (pickWall) WallPicker(a) { pickWall = false }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -50,7 +53,7 @@ fun HomeSettings(a: MainActivity, onEditLayout: () -> Unit, onAdvanced: () -> Un
                 contentPadding = PaddingValues(horizontal = 22.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 when (section) {
-                    "look" -> lookSection(a, theme)
+                    "look" -> lookSection(a, theme) { pickWall = true }
                     "layout" -> layoutSection(a, theme, onEditLayout)
                     "widgets" -> widgetsSection(a, theme)
                     "ha" -> haSection(a, theme)
@@ -68,7 +71,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.heading(text: String,
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.lookSection(a: MainActivity, theme: VanillaTheme) {
+private fun androidx.compose.foundation.lazy.LazyListScope.lookSection(a: MainActivity, theme: VanillaTheme, onWallpaper: () -> Unit) {
     val look = a.look.value
     val current = look.theme ?: a.config.value?.themeName ?: "glass"
     heading("Theme", "Changes show behind this menu as you move.")
@@ -96,6 +99,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lookSection(a: MainAc
             }
         }
     }
+    heading("Wallpaper", "Landscapes drawn on this TV in your theme's colors.")
+    item { SetRow("Wallpaper", Scenery.label(look.wallpaper), theme, onWallpaper) }
     heading("App icons")
     item { SetRow("Icon size", ICON_SIZES[look.iconSize] ?: "Small", theme) { a.setLook(look.copy(iconSize = ICON_SIZES.keys.toList().let { it[(it.indexOf(look.iconSize) + 1) % it.size] })) } }
     item { SetRow("Icon style", ICON_STYLES[a.iconStyle] ?: "Original", theme) { a.cycleIconStyle() } }
@@ -248,4 +253,67 @@ private fun ThemeCard(t: VanillaTheme, selected: Boolean, onClick: () -> Unit) {
             Text(t.label, color = t.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
         }
     }
+}
+
+/** Six landscapes at a time in the theme's colours. Moving previews one on Home, OK keeps it, Back puts the old one back. */
+@Composable
+private fun WallPicker(a: MainActivity, onClose: () -> Unit) {
+    val orig = remember { a.look.value.wallpaper }
+    var kind by remember { mutableStateOf("mix") }
+    var batch by remember { mutableIntStateOf((System.currentTimeMillis() / 1000 % 100000).toInt()) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(120); runCatching { first.requestFocus() } }
+    val theme = a.theme
+    fun set(w: String?) = a.setLook(a.look.value.copy(wallpaper = w))
+    Dialog(onDismissRequest = { set(orig); onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End) {
+            Column(Modifier.width(624.dp).fillMaxHeight().background(PANEL).padding(horizontal = 22.dp, vertical = 24.dp)) {
+                Text("Wallpaper", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Move to preview on Home. OK keeps it, Back cancels.", color = Color(0x99FFFFFF), fontSize = 11.sp)
+                FlowRow(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Scenery.KINDS.forEach { (k, label) -> Chip(label, k == kind) { kind = k } }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    (0 until 6).forEach { i ->
+                        val spec = Scenery.spec(kind, batch * 10 + i)
+                        key(spec) { Thumb(spec, theme, spec == a.look.value.wallpaper, if (i == 0) Modifier.focusRequester(first) else Modifier, { set(spec) }) { set(spec); onClose() } }
+                    }
+                }
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("More like these", false) { batch++ }
+                    Chip("No wallpaper", a.look.value.wallpaper == null) { set(null); onClose() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    colors = ClickableSurfaceDefaults.colors(
+        containerColor = if (selected) Color(0x40FFFFFF) else Color(0x14FFFFFF), focusedContainerColor = Color.White,
+        contentColor = Color.White, focusedContentColor = Color(0xFF111111),
+    ),
+    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+) { Text(label, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+
+@Composable
+private fun Thumb(spec: String, t: VanillaTheme, selected: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+    val img by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, spec, t.accent, t.background) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Scenery.render(spec, t, 384, 216)?.asImageBitmap() }
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(184.dp, 104.dp).onFocusChanged { if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(containerColor = Color(0x14FFFFFF), focusedContainerColor = Color(0x14FFFFFF)),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(if (selected) 2.dp else 0.dp, if (selected) Color.White else Color.Transparent), shape = shape),
+            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = shape),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) { img?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) } }
 }

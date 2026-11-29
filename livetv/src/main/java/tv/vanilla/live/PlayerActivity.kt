@@ -219,7 +219,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         window.decorView.removeCallbacks(watchdog)
-        Shared.inPlayer = false
+        Shared.inPlayer--
         // Back to the guide keeps the stream for its corner window; anything else pauses it.
         if (::player.isInitialized) { if (isFinishing) window.decorView.postDelayed({ Shared.stopIfUnused() }, 1_500) else player.pause() }
         Glance.writePlaying(this, null)
@@ -227,7 +227,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Shared.inPlayer = true
+        Shared.inPlayer++
         if (started && ::player.isInitialized && player.playbackState != Player.STATE_IDLE) {
             // Live streams: jump back to the live edge instead of resuming stale buffer.
             tune(index.intValue, keepPrevious = true)
@@ -244,7 +244,7 @@ class PlayerActivity : ComponentActivity() {
         override fun run() {
             val now = android.os.SystemClock.elapsedRealtime()
             val data = player.contentBufferedPosition
-            if (player.playWhenReady && data == lastData && player.playbackState != Player.STATE_IDLE) {
+            if (player.playWhenReady && data == lastData) {
                 if (stuckSince == 0L) stuckSince = now
                 else if (now - stuckSince > 12_000) { stuckSince = 0L; reconnect() }
             } else stuckSince = 0L

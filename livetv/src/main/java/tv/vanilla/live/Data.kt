@@ -389,8 +389,10 @@ fun findChannelForGame(game: Game, channels: List<Channel>, epg: Map<String, Lis
     // Streaming-only networks ("ESPN+", "Peacock") would otherwise match the linear channel of a similar name.
     val linear = game.networks.filter { !it.trim().endsWith("+") }.flatMap { listOf(it) + (aliases[it] ?: emptyList()) }.map(::norm).toSet()
     channels.indices.firstOrNull { names[it] in linear && airs(channels[it]) }?.let { return channels[it] }
-    for (n in linear) channels.indices.firstOrNull { names[it] == n }?.let { return channels[it] }
+    // Regional games (CBS/FOX Sundays) air on some affiliates only, so a channel whose guide shows this game beats the first "CBS".
+    channels.indices.firstOrNull { i -> linear.any { tok(i, it) } && airs(channels[i]) }?.let { return channels[it] }
     channels.firstOrNull { airs(it) }?.let { return it }
+    for (n in linear) channels.indices.firstOrNull { names[it] == n }?.let { return channels[it] }
     val junk = Regex("""\b(4k|uhd|backup)\b""", RegexOption.IGNORE_CASE)
     for (net in game.networks) {
         for (n in (listOf(net) + (aliases[net] ?: emptyList())).map(::norm)) {
@@ -711,7 +713,8 @@ fun dueShowReminder(set: Set<String>, now: Long = System.currentTimeMillis()): T
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object Shared {
     var player: androidx.media3.exoplayer.ExoPlayer? = null
-    var inPlayer = false
+    /** Started full-screen players; a counter because the next one starts before the previous one stops. */
+    var inPlayer = 0
     var previewing = false
     /** The channel before the current one, for the previous-channel button. */
     var prevUrl = ""
@@ -721,5 +724,5 @@ object Shared {
         .build().also { player = it }
     fun url() = player?.currentMediaItem?.localConfiguration?.uri?.toString()
     /** Stop the stream if neither the full-screen player nor the guide window is using it. */
-    fun stopIfUnused() { if (!inPlayer && !previewing) player?.stop() }
+    fun stopIfUnused() { if (inPlayer <= 0 && !previewing) player?.stop() }
 }

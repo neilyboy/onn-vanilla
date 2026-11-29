@@ -10,62 +10,68 @@
 <aside>
   <div class="brand"><span class="dot"></span>Onn Vanilla</div>
   <nav id="nav">
-    <a data-step="server" class="active"><b>1</b>Live TV source</a>
-    <a data-step="home"><b>2</b>Home screen</a>
+    <a data-step="server" class="active"><b>1</b>Live TV</a>
+    <a data-step="home"><b>2</b>Home</a>
     <a data-step="sports"><b>3</b>Sports</a>
-    <a data-step="box"><b>4</b>Set up a box</a>
+    <a data-step="box"><b>4</b>Boxes</a>
   </nav>
   <div class="saved" id="saved">Saved on this server</div>
-  <div class="backup"><a id="export">Export settings</a> · <a id="import">Import</a><input id="import-file" type="file" accept=".json,application/json" hidden></div>
-  <div class="backup"><a id="chpw">Change password</a> · <a id="signout">Sign out</a></div>
+  <details class="menu">
+    <summary aria-label="More">⋯</summary>
+    <div class="menu-list">
+      <a id="export">Export settings</a><a id="import">Import settings</a><input id="import-file" type="file" accept=".json,application/json" hidden>
+      <a id="chpw">Change password</a><a id="signout">Sign out</a>
+    </div>
+  </details>
 </aside>
 
 <main>
   <!-- 1. Server -->
   <section id="server" class="step active">
     <h1>Live TV source</h1>
-    <p class="lead">Enter your Dispatcharr address. Every box gets its single playlist and guide.</p>
+    <p class="lead">Your Dispatcharr address. Every TV gets its channels and guide from it.</p>
     <label>Dispatcharr address
       <input id="server-url" placeholder="http://192.168.1.10:9191" data-key="server">
     </label>
-    <details>
-      <summary>Not using Dispatcharr? Enter playlist URLs directly</summary>
-      <label>M3U playlist URL <input data-key="m3u" placeholder="http://…/playlist.m3u"></label>
-      <label>XMLTV guide URL <input data-key="epg" placeholder="http://…/epg.xml"></label>
-    </details>
-    <details id="sources-box">
-      <summary>Add other IPTV services too <span class="muted">(Xtream Codes or M3U, loaded straight into Live TV next to Dispatcharr)</span></summary>
-      <div id="sources"></div>
-      <button id="source-add">+ Add service</button>
-      <p class="muted">Logins are sent only to your boxes and left out of settings exports. People can also add services on the TV in Live TV → Settings.</p>
-    </details>
+
     <div class="row"><button id="test" class="primary">Test playlist</button><span id="test-status" class="muted"></span></div>
     <div id="test-result" class="card hidden"></div>
-    <details class="card">
-      <summary><b>Don't have Dispatcharr yet?</b> Install it in one command</summary>
-      <p class="muted">On any always-on computer with Docker (Linux, Mac, Windows, NAS):</p>
-      <pre>docker run -d --name dispatcharr --restart unless-stopped -p 9191:9191 -v dispatcharr:/data ghcr.io/dispatcharr/dispatcharr:latest</pre>
-      <p class="muted">Open http://THAT-COMPUTER:9191, create your admin login, then <b>M3U &amp; EPG Manager → Add M3U → Xtream Codes</b> for each provider (URL, username, password). Add each provider's guide under EPG too if it has one. Then come back here.</p>
-    </details>
-
-    <h3>Channel list</h3>
-    <p class="muted">Your channel list is built in Dispatcharr by the <a href="https://github.com/neilyboy/dispatcharr-lineup-manager" target="_blank" rel="noopener">Lineup Manager plugin</a> (Dispatcharr → Plugins → Import). It merges the same channel from all your providers, rebuilds every 2 hours, and lists what it leaves out. Guide layout, empty event slots and favorites are set on each TV in Live TV → Settings.</p>
-    <h3>Movies &amp; Series</h3>
+    <p class="muted">Channels are picked in Dispatcharr by the <a href="https://github.com/neilyboy/dispatcharr-lineup-manager" target="_blank" rel="noopener">Lineup Manager plugin</a>.</p>
+    <details class="fold">
+      <summary>Movies &amp; Series</summary>
     <p class="muted">Lets Live TV browse your providers' movies and TV series (turn on VOD for each provider in Dispatcharr's M3U settings first). Your Dispatcharr login is used once to create a limited "vanilla-tv" user for the box and isn't saved.</p>
     <div class="row">
       <input id="dc-user" placeholder="Dispatcharr username" autocomplete="username">
       <input id="dc-pass" type="password" placeholder="Password" autocomplete="current-password">
     </div>
     <div class="row"><button id="vod-enable">Turn on Movies &amp; Series</button><span id="vod-status" class="muted"></span></div>
+    </details>
+    <details id="sources-box" class="fold">
+      <summary>Other IPTV services <span class="muted">Xtream Codes or M3U</span></summary>
+      <div id="sources"></div>
+      <button id="source-add">+ Add service</button>
+      <p class="muted">Logins are sent only to your boxes and left out of settings exports. People can also add services on the TV in Live TV → Settings.</p>
+    </details>
+    <details class="fold">
+      <summary>No Dispatcharr? Use playlist URLs</summary>
+      <label>M3U playlist URL <input data-key="m3u" placeholder="http://…/playlist.m3u"></label>
+      <label>XMLTV guide URL <input data-key="epg" placeholder="http://…/epg.xml"></label>
+    </details>
+    <details class="fold">
+      <summary>Install Dispatcharr</summary>
+      <p class="muted">On any always-on computer with Docker (Linux, Mac, Windows, NAS):</p>
+      <pre>docker run -d --name dispatcharr --restart unless-stopped -p 9191:9191 -v dispatcharr:/data ghcr.io/dispatcharr/dispatcharr:latest</pre>
+      <p class="muted">Open http://THAT-COMPUTER:9191, create your admin login, then <b>M3U &amp; EPG Manager → Add M3U → Xtream Codes</b> for each provider (URL, username, password). Add each provider's guide under EPG too if it has one. Then come back here.</p>
+    </details>
     <div class="nextbar"><button class="next" data-go="home">Next: Home screen →</button></div>
   </section>
 
   <!-- 2. Home -->
   <section id="home" class="step">
     <h1>Home screen</h1>
-    <p class="lead">A plain launcher: clock, weather, your apps. You can add or move apps on the TV later (long-press a tile).</p>
+    <p class="lead">Pick your area and a look. Everything else is optional, and each TV can change its own Home later (Settings on the TV).</p>
     <h3>Your ZIP code</h3>
-    <p class="muted">Sets the weather, radar map, weather alerts and local news headlines for your area.</p>
+    <p class="muted">Sets the weather, radar, alerts and local news.</p>
     <div class="row">
       <input id="loc-q" placeholder="ZIP code (or a city name)">
       <button id="loc-search">Search</button>
@@ -73,77 +79,93 @@
     </div>
     <div id="loc-results" class="chips"></div>
     <div id="loc-current" class="muted"></div>
-    <div class="row toggles">
-      <label class="toggle"><input type="checkbox" data-key="fahrenheit"> °F</label>
-      <label class="toggle"><input type="checkbox" data-key="showForecast"> 7-day forecast</label>
-      <label class="toggle"><input type="checkbox" data-key="clock24"> 24-hour clock</label>
-    </div>
     <h3>Theme</h3>
     <div id="themes" class="themes"></div>
     <div class="grid2">
-      <label>Accent color (optional)
-        <div class="row"><input type="color" id="accent-pick"><input data-key="accent" id="accent" placeholder="theme default"></div>
+      <label>Layout
+      <select data-key="layout" id="layout">
+      <option value="minimal">Minimal — clock, weather and apps only</option><option value="glance">Glance — rows of cards above your apps</option><option value="mirror">Mirror — info panels on the sides, like Magic Mirror</option>
+      </select>
       </label>
-      <label>Greeting (optional) <input data-key="greeting" placeholder="e.g. The Smiths"></label>
-      <label>Screensaver after (minutes, 0 = off) <input type="number" min="0" max="120" data-key="idleMinutes"></label>
       <label>Home screen size
-        <select data-key="scale" data-num>
-          <option value="0.7">Smallest (70%)</option><option value="0.8">Small (80%)</option><option value="0.9">Compact (90%)</option>
-          <option value="1">Normal</option><option value="1.15">Large (115%)</option><option value="1.3">Largest (130%)</option>
-        </select>
-      </label>
-      <label>Calendars <span class="muted">(optional, one per line. In Google Calendar: Settings → your calendar → "Secret address in iCal format")</span>
-        <textarea data-key="calendars" rows="2" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></textarea>
-      </label>
-      <label class="check"><input type="checkbox" data-key="newsWorld"> News strip: world headlines (BBC World, NPR)</label>
-      <label>Local news feeds <span class="muted">(filled in from your ZIP code; add any other RSS links, one per line)</span>
-        <textarea data-key="newsLocal" rows="2" placeholder="https://www.example-station.com/news/rss"></textarea>
-      </label>
-      <label class="check"><input type="checkbox" data-key="noAlerts"> Hide weather alerts <span class="muted">(US National Weather Service warnings for your location)</span></label>
-      <label>App icons
-        <select data-key="iconStyle">
-          <option value="original">Original colors</option><option value="mono">Monochrome</option><option value="accent">Tinted with accent color</option>
-        </select>
+      <select data-key="scale" data-num>
+      <option value="0.7">Smallest (70%)</option><option value="0.8">Small (80%)</option><option value="0.9">Compact (90%)</option>
+      <option value="1">Normal</option><option value="1.15">Large (115%)</option><option value="1.3">Largest (130%)</option>
+      </select>
       </label>
     </div>
-    <h3>Widgets</h3>
-    <p class="muted">Fill the empty space on the home screen. Pick a layout to start from, then switch widgets on or off and choose where each one sits. Live TV widgets fill in after Live TV has been opened once.</p>
-    <div class="grid">
-      <label>Layout
-        <select data-key="layout" id="layout">
-          <option value="minimal">Minimal — clock, weather and apps only</option><option value="glance">Glance — rows of cards above your apps</option><option value="mirror">Mirror — info panels on the sides, like Magic Mirror</option>
-        </select>
-      </label>
-        <label>Scores — your teams' live and upcoming games<select data-key="wScores"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+    <details class="fold">
+      <summary>Widgets <span class="muted">what shows on Home and where</span></summary>
+      <p class="muted">Live TV widgets fill in after Live TV has been opened once.</p>
+      <div class="grid2">
+        <label>Weather — next 12 hours and live radar<select data-key="wWeather"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+        <label>Headlines — news cards with photos<select data-key="wNews"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
         <label>On now — what's playing on your favorite and recent channels<select data-key="wOnnow"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+        <label>Scores — your teams' live and upcoming games<select data-key="wScores"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
         <label>Continue watching — movies and episodes you started<select data-key="wResume"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
         <label>New on Movies &amp; Series — newest titles from your providers<select data-key="wNewvod"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
         <label>This week — calendar events and countdowns<select data-key="wCalendar"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
-        <label>Headlines — news cards with photos<select data-key="wNews"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
-        <label>Weather — next 12 hours and live radar<select data-key="wWeather"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
-      <label>Home Assistant — sensors, lights, locks and switches<select data-key="wHa"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
-      <label>Cameras — Home Assistant snapshots and your Cameras channel group<select data-key="wCameras"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
-      <label>Radio — free stations (Radio Browser) that keep playing while you browse<select data-key="wRadio"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
-      <label>Rooms — what every Vanilla box in the house is watching; send a channel to another TV<select data-key="wRooms"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
-      <label>Your radio stations <span class="muted">(optional, one per line: Name|stream URL. They show first in the Radio widget.)</span>
-        <textarea data-key="radioStations" rows="2" placeholder="My station|https://example.com/stream.mp3"></textarea>
+        <label>Home Assistant — sensors, lights, locks and switches<select data-key="wHa"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+        <label>Cameras — Home Assistant snapshots and your Cameras channel group<select data-key="wCameras"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+        <label>Radio — free stations (Radio Browser) that keep playing while you browse<select data-key="wRadio"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+        <label>Rooms — what every Vanilla box in the house is watching; send a channel to another TV<select data-key="wRooms"><option value="">Off</option><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+      </div>
+    </details>
+    <details class="fold">
+      <summary>Look and clock</summary>
+      <div class="row toggles">
+        <label class="toggle"><input type="checkbox" data-key="fahrenheit"> °F</label>
+        <label class="toggle"><input type="checkbox" data-key="showForecast"> 7-day forecast</label>
+        <label class="toggle"><input type="checkbox" data-key="clock24"> 24-hour clock</label>
+      </div>
+      <div class="grid2">
+        <label>Accent color (optional)
+        <div class="row"><input type="color" id="accent-pick"><input data-key="accent" id="accent" placeholder="theme default"></div>
+        </label>
+        <label>Greeting (optional) <input data-key="greeting" placeholder="e.g. The Smiths"></label>
+        <label>Screensaver after (minutes, 0 = off) <input type="number" min="0" max="120" data-key="idleMinutes"></label>
+        <label>App icons
+        <select data-key="iconStyle">
+        <option value="original">Original colors</option><option value="mono">Monochrome</option><option value="accent">Tinted with accent color</option>
+        </select>
+        </label>
+      </div>
+    </details>
+    <details class="fold">
+      <summary>News, calendars and countdowns</summary>
+      <label class="check"><input type="checkbox" data-key="newsWorld"> News strip: world headlines (BBC World, NPR)</label>
+      <label class="check"><input type="checkbox" data-key="noAlerts"> Hide weather alerts <span class="muted">(US National Weather Service warnings for your location)</span></label>
+      <label>Local news feeds <span class="muted">(filled in from your ZIP code; add any other RSS links, one per line)</span>
+      <textarea data-key="newsLocal" rows="2" placeholder="https://www.example-station.com/news/rss"></textarea>
+      </label>
+      <label>Calendars <span class="muted">(optional, one per line. In Google Calendar: Settings → your calendar → "Secret address in iCal format")</span>
+      <textarea data-key="calendars" rows="2" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></textarea>
       </label>
       <label>Countdowns <span class="muted">(optional, one per line: Name|MM-DD for yearly, Name|YYYY-MM-DD for once. US holidays are built in.)</span>
-        <textarea data-key="countdowns" rows="2" placeholder="Mom's birthday|03-14&#10;Beach trip|2027-06-20"></textarea>
+      <textarea data-key="countdowns" rows="2" placeholder="Mom's birthday|03-14&#10;Beach trip|2027-06-20"></textarea>
       </label>
+    </details>
+    <details class="fold">
+      <summary>Home Assistant</summary>
       <label>Home Assistant address <span class="muted">(optional, reachable from the TV box)</span>
-        <input data-key="haUrl" placeholder="http://homeassistant.local:8123">
+      <input data-key="haUrl" placeholder="http://homeassistant.local:8123">
       </label>
       <label>Home Assistant access token <span class="muted">(Profile → Security → Long-lived access tokens. Stays on this computer and the box; never exported.)</span>
-        <input data-key="haToken" type="password" autocomplete="off">
+      <input data-key="haToken" type="password" autocomplete="off">
       </label>
       <label>Home Assistant entities <span class="muted">(one per line, in order. Lights, switches, locks, covers, scripts and scenes can be toggled with OK; camera.* entities show in Cameras)</span>
-        <textarea data-key="haEntities" rows="3" placeholder="sensor.outside_temperature&#10;light.living_room&#10;lock.front_door&#10;camera.driveway"></textarea>
+      <textarea data-key="haEntities" rows="3" placeholder="sensor.outside_temperature&#10;light.living_room&#10;lock.front_door&#10;camera.driveway"></textarea>
+      </label>
+    </details>
+    <details class="fold">
+      <summary>Radio and photo frame</summary>
+      <label>Your radio stations <span class="muted">(optional, one per line: Name|stream URL. They show first in the Radio widget.)</span>
+      <textarea data-key="radioStations" rows="2" placeholder="My station|https://example.com/stream.mp3"></textarea>
       </label>
       <label>Photo frame <span class="muted">(optional, one per line: an Immich share link, a Google Photos shared-album link, a wallpaper manifest .json or image URLs. Shown full screen with the clock when the TV sits idle.)</span>
-        <textarea data-key="photos" rows="2" placeholder="https://photos.app.goo.gl/…&#10;https://immich.example.com/share/…"></textarea>
+      <textarea data-key="photos" rows="2" placeholder="https://photos.app.goo.gl/…&#10;https://immich.example.com/share/…"></textarea>
       </label>
-    </div>
+    </details>
     <div class="nextbar"><button class="next" data-go="sports">Next: Sports →</button></div>
   </section>
 
@@ -157,33 +179,25 @@
     <div id="team-picked" class="chips"></div>
     <div class="row"><select id="team-league"></select><input id="team-filter" placeholder="Filter teams"></div>
     <div id="teams" class="teams"></div>
-    <h3>Who's watching</h3>
+    <details class="fold">
+      <summary>Who's watching <span class="muted">profiles, PINs, Kids</span></summary>
     <p class="muted">Profiles for Live TV. Each one puts its channel groups first and adds "on now" rows for its keywords, e.g. Dad: Westerns, Gunsmoke, Bonanza. Groups are your Dispatcharr group names.</p>
     <div id="profiles" class="profiles"></div>
     <div class="row"><button id="profile-add" class="ghost">+ Add profile</button><button id="profile-reset" class="ghost">Reset to defaults</button></div>
     <label class="toggle"><input type="checkbox" data-key="askProfile"> Ask "Who's watching?" each time Live TV opens</label>
     <p class="muted">Kids hides adult channels everywhere. A PIN locks switching to that profile, so put PINs on the grown-up profiles to keep kids in theirs.</p>
-    <div class="nextbar"><button class="next" data-go="box">Next: Set up a box →</button></div>
+    </details>
+    <div class="nextbar"><button class="next" data-go="box">Next: Boxes →</button></div>
   </section>
 
   <!-- 4. Box -->
   <section id="box" class="step">
-    <h1>Set up a box</h1>
-    <div class="card" id="fleet">
-      <h3>Your boxes</h3>
-      <p class="muted">Every box you've connected from here. Updating installs the newest apps on each one and, if ticked, your current settings. Each TV keeps its own theme, layout and dock.</p>
-      <div id="fleet-list" class="muted">No boxes yet. Connect one below.</div>
-      <label class="toggle"><input type="checkbox" id="fleet-settings" checked> Also send my current settings</label>
-      <div class="row actions">
-        <button id="fleet-update" class="primary">Update all boxes</button>
-        <button id="fleet-refresh">Check versions</button>
-      </div>
-      <label class="toggle"><input type="checkbox" id="tpl-live" checked> Saving a Home also saves that TV's Live TV favorites and look</label>
-      <p id="tpl-status" class="muted"></p>
-    </div>
+    <h1>Boxes</h1>
+    <p class="lead">Connect a TV box to set it up, or update the ones you have.</p>
+    <h3>Add a box</h3>
     <div class="tabs" id="adb-mode">
-      <button class="tab active" data-mode="wifi">Google TV / Android 11+ (wireless debugging)</button>
-      <button class="tab" data-mode="usb">Older Android TV (USB debugging)</button>
+      <button class="tab active" data-mode="wifi">Google TV (wireless)</button>
+      <button class="tab" data-mode="usb">Older Android TV (USB)</button>
     </div>
     <div data-pane="wifi">
       <ol class="howto">
@@ -223,13 +237,27 @@
       <label class="toggle"><input type="checkbox" id="reboot" checked> Reboot when done</label>
       <label class="toggle"><input type="checkbox" id="reset-home"> Reset this TV's Home (theme, layout, dock) <span class="muted">to your saved Home, or the wizard's defaults. Off keeps what's set on the TV.</span></label>
       <div class="row actions">
-        <button id="dry" >Dry run</button>
         <button id="go" class="primary">Set up this box</button>
-        <button id="push" class="ghost">Only send settings</button>
+        <button id="push">Only send settings</button>
+      </div>
+      <div class="row small">
+        <button id="dry" class="ghost">Dry run</button>
         <button id="restore" class="ghost danger">Restore removed apps</button>
       </div>
     </div>
     <pre id="log" class="hidden"></pre>
+    <div class="card" id="fleet">
+      <h3>Your boxes</h3>
+      <p class="muted">Every box you've connected from here. Updating installs the newest apps on each one and, if ticked, your current settings. Each TV keeps its own theme, layout and dock.</p>
+      <div id="fleet-list" class="muted">No boxes yet. Connect one below.</div>
+      <label class="toggle"><input type="checkbox" id="fleet-settings" checked> Also send my current settings</label>
+      <div class="row actions">
+        <button id="fleet-update" class="primary">Update all boxes</button>
+        <button id="fleet-refresh">Check versions</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="tpl-live" checked> Saving a Home also saves that TV's Live TV favorites and look</label>
+      <p id="tpl-status" class="muted"></p>
+    </div>
   </section>
 </main>
 <script src="app.js"></script>

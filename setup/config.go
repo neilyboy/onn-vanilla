@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,6 +193,7 @@ func (s Setup) boxConfig() (map[string]any, error) {
 		"ha":      map[string]any{"url": strings.TrimSpace(s.HaURL), "token": strings.TrimSpace(s.HaToken), "entities": entityIDs(s.HaEntities)},
 		"photos":  map[string]any{"sources": lines(s.Photos)},
 		"radio":   map[string]any{"stations": lines(s.RadioStations)},
+		"rooms":   map[string]any{"tvs": boxHosts(s.Boxes)},
 		"feeds": map[string]any{
 			"calendars": lines(s.Calendars), "news": newsFeeds(s), "alerts": !s.NoAlerts,
 		},
@@ -275,6 +277,23 @@ func lines(v string) []string {
 	for _, l := range strings.Split(v, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// boxHosts is each box's address once, without the adb port.
+func boxHosts(boxes []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, b := range boxes {
+		h := strings.TrimSpace(b)
+		if host, _, err := net.SplitHostPort(h); err == nil {
+			h = host
+		}
+		if h != "" && !seen[h] {
+			seen[h] = true
+			out = append(out, h)
 		}
 	}
 	return out

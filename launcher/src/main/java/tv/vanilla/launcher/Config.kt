@@ -46,6 +46,8 @@ data class LauncherConfig(
     val haEntities: List<String> = emptyList(),
     val photos: List<String> = emptyList(),
     val radioStations: List<String> = emptyList(),
+    /** The setup app's boxes, so Rooms lists TVs that were asleep when this one started. */
+    val roomsTvs: List<String> = emptyList(),
 ) {
     fun widget(id: String) = if (layout == "minimal") null else widgets.firstOrNull { it.id == id }
     val hasWeather get() = showWeather && !latitude.isNaN() && !longitude.isNaN()
@@ -79,6 +81,7 @@ data class LauncherConfig(
                 haEntities = strings(root.optJSONObject("ha")?.optJSONArray("entities")),
                 photos = strings(root.optJSONObject("photos")?.optJSONArray("sources")),
                 radioStations = strings(root.optJSONObject("radio")?.optJSONArray("stations")),
+                roomsTvs = strings(root.optJSONObject("rooms")?.optJSONArray("tvs")),
                 scale = ui.optDouble("scale", 1.0).toFloat().coerceIn(0.6f, 1.6f),
                 kenBurns = ui.optBoolean("ken_burns", true),
                 showWeather = ui.optBoolean("show_weather", true),

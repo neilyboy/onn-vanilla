@@ -109,8 +109,8 @@ fun RoomsWidget(a: MainActivity, theme: VanillaTheme) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Tv, null, tint = if (p.playing.isNotBlank()) theme.accent else theme.subText, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(p.name, color = theme.text, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
-                    Text(p.playing.ifBlank { "Not watching" }, color = theme.subText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                    Text(roomLabel(p, peers), color = if (p.offline) theme.subText else theme.text, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
+                    Text(p.status, color = theme.subText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
                 }
             }
         }
@@ -120,7 +120,7 @@ fun RoomsWidget(a: MainActivity, theme: VanillaTheme) {
     val picked = remember { mutableStateListOf(here) }
     val glance = a.glance.value
     val groups = buildList {
-        val same = peers.filter { it.playing.isNotBlank() }.map { GChan(it.playing, "", it.logo, "On ${it.name}", 0f) }.distinctBy { it.name }
+        val same = peers.filter { it.playing.isNotBlank() && !it.asleep && !it.offline }.map { GChan(it.playing, "", it.logo, "On ${it.name}", 0f) }.distinctBy { it.name }
         if (same.isNotEmpty()) add(GGroup("On other TVs", same))
         if (!glance?.onNow.isNullOrEmpty()) add(GGroup("On now", glance!!.onNow))
         addAll(glance?.guide.orEmpty())
@@ -130,10 +130,11 @@ fun RoomsWidget(a: MainActivity, theme: VanillaTheme) {
         val to = peers.filter { it.host in picked }
         val n = to.size + if (here in picked) 1 else 0
         if (n == 0) { Toast.makeText(a, "Pick at least one TV first", Toast.LENGTH_SHORT).show(); return }
-        val startIn = if (n > 1) 4000L else 0L
+        val startIn = if (to.any { it.asleep }) 8000L else if (n > 1) 4000L else 0L
         a.rooms.send(to, ch, startIn)
         if (here in picked) openLive(a, "tune", ch, startIn)
-        Toast.makeText(a, if (n > 1) "Starting $ch on $n TVs together" else "Sent $ch to ${to.firstOrNull()?.name ?: "this TV"}", Toast.LENGTH_SHORT).show()
+        val waking = if (to.any { it.asleep }) " (waking ${to.count { it.asleep }})" else ""
+        Toast.makeText(a, (if (n > 1) "Starting $ch on $n TVs together" else "Sent $ch to ${to.firstOrNull()?.name ?: "this TV"}") + waking, Toast.LENGTH_SHORT).show()
     }
     @Composable
     fun Target(id: String, name: String, sub: String) {
@@ -153,7 +154,7 @@ fun RoomsWidget(a: MainActivity, theme: VanillaTheme) {
         Text("WATCH ON", color = theme.subText, fontSize = 12.sp, letterSpacing = 2.sp)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
             item { Target(here, "This TV", a.rooms.myName) }
-            items(peers, key = { it.host }) { p -> Target(p.host, p.name, p.playing.ifBlank { "Not watching" }) }
+            items(peers, key = { it.host }) { p -> Target(p.host, roomLabel(p, peers), if (p.asleep) "Asleep, wakes when sent" else p.status) }
             if (peers.size > 1) item {
                 val all = peers.all { it.host in picked } && here in picked
                 Card(theme, 150.dp, 62.dp, onClick = { picked.clear(); if (!all) { picked.add(here); picked.addAll(peers.map { it.host }) } }) {

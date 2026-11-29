@@ -114,10 +114,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.layoutSection(a: Main
         }
     }
     item { SetRow("Reset layout", "Go back to the setup app's layout", theme) { a.resetLayout() } }
-    val peers = a.rooms.peers.value
+    val peers = a.rooms.peers.value.filter { !it.offline }
     heading("Copy from another TV", if (peers.isEmpty()) "Other Vanilla TVs show up here when they're on." else "Takes that TV's theme, layout and dock.")
     if (peers.isNotEmpty()) item { SetRow("Include Live TV favorites and look", if (a.copyLive.value) "On" else "Off", theme) { a.setCopyLive(!a.copyLive.value) } }
-    peers.forEach { p -> item("copy-${p.service}") { SetRow("Copy from ${p.name}", "Replaces this TV's Home", theme) { a.copyHomeFrom(p) } } }
+    peers.forEach { p -> item("copy-${p.service}") { SetRow("Copy from ${roomLabel(p, peers)}", "Replaces this TV's Home", theme) { a.copyHomeFrom(p) } } }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.widgetsSection(a: MainActivity, theme: VanillaTheme) {
@@ -160,6 +160,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.haSection(a: MainActi
 private fun androidx.compose.foundation.lazy.LazyListScope.systemSection(a: MainActivity, theme: VanillaTheme, onAdvanced: () -> Unit, onClose: () -> Unit) {
     val stock = HomeButtonService.stockHome(a)
     val stockName = stock?.let { runCatching { a.packageManager.getApplicationLabel(a.packageManager.getApplicationInfo(it.packageName, 0)).toString() }.getOrNull() } ?: "original home"
+    heading("Rooms")
+    item {
+        SetRow("Show this TV to other TVs", if (a.roomsPrivate.value) "Off: private, other TVs can't see it or send it channels" else "On", theme) {
+            a.setRoomsPrivate(!a.roomsPrivate.value)
+        }
+    }
     heading("System")
     item { SetRow("Android settings", "Wi-Fi, display, remotes", theme) { onClose(); a.openSettings() } }
     if (stock != null) item { SetRow("Open $stockName", "The box's original home screen", theme) { onClose(); HomeButtonService.openStockHome(a) } }

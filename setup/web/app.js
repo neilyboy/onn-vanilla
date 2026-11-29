@@ -57,6 +57,7 @@ function bindFields() {
   $$("[data-key]").forEach(el => {
     const k = el.dataset.key;
     if (el.type === "checkbox") el.checked = !!S[k]; else el.value = S[k] ?? "";
+    if (el.tagName === "SELECT" && el.selectedIndex < 0) el.selectedIndex = 0;
     el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
       S[k] = el.type === "checkbox" ? el.checked : (el.type === "number" || "num" in el.dataset) ? +el.value : el.value;
       if (k === "accent" && /^#[0-9a-f]{6}$/i.test(el.value)) $("#accent-pick").value = el.value;
@@ -245,7 +246,7 @@ async function checkAdb() {
   renderRecent();
 }
 async function renderFleet() {
-  const ips = S.boxes || [];
+  const ips = S.boxes = uniqueBoxes(S.boxes || []);
   const el = $("#fleet-list");
   if (!ips.length) { el.textContent = "No boxes yet. Connect one below."; return; }
   el.textContent = "Checking " + ips.length + " box" + (ips.length > 1 ? "es" : "") + "…";
@@ -274,6 +275,12 @@ function renderTemplate(t) {
   st.innerHTML = `Saved Home: from <b>${esc(t.from)}</b>, ${esc(new Date(t.savedAt).toLocaleString())}. New boxes and resets get it. <a href="#" id="tpl-clear">Clear</a>`;
   $("#tpl-clear").onclick = async e => { e.preventDefault(); await api("/api/home-template/clear", {}); renderFleet(); };
 }
+// One entry per box: wireless debugging picks a new port each time, so keep only the newest address for each IP.
+const boxHost = b => b.replace(/:\d+$/, "");
+function uniqueBoxes(list) {
+  const seen = new Set();
+  return list.filter(b => b && !seen.has(boxHost(b)) && seen.add(boxHost(b))).slice(0, 30);
+}
 function renderRecent() {
   $("#recent").innerHTML = (S.boxes || []).map(ip => `<span class="chip" data-ip="${esc(ip)}">${esc(ip)}</span>`).join("");
   $$("#recent .chip").forEach(c => c.onclick = () => { $("#box-ip").value = c.dataset.ip; inspect(); });
@@ -288,7 +295,7 @@ async function inspect() {
   log.textContent = `Connecting to ${ip}… if the TV asks "Allow USB debugging?", tick Always allow and press OK.\n`;
   try {
     const b = await api("/api/box/inspect", { ip });
-    S.boxes = [ip, ...(S.boxes || []).filter(x => x !== ip)].slice(0, 30); save(); renderRecent(); renderFleet();
+    S.boxes = uniqueBoxes([ip, ...(S.boxes || [])]); save(); renderRecent(); renderFleet();
     log.classList.add("hidden");
     $("#box-card").innerHTML = `<div class="kv">
       <span>Box</span><span><b>${esc(b.maker)} ${esc(b.model)}</b></span>
@@ -339,6 +346,7 @@ async function init() {
   history.replaceState(null, "", "/");
   bindFields(); renderThemes(); renderLocation(); renderLeagues(); renderPicked(); renderTeams();
   $$("#nav a").forEach(a => a.onclick = () => go(a.dataset.step));
+  $$(".menu-list a").forEach(a => a.addEventListener("click", () => a.closest("details").open = false));
   $$("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   $("#test").onclick = testPlaylist;
   $("#loc-search").onclick = searchLocation;

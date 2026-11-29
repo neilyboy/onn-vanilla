@@ -216,7 +216,11 @@ func fetchHome(ip string) (json.RawMessage, error) {
 		return nil, err
 	}
 	var probe struct {
-		VanillaHome int `json:"vanillaHome"`
+		VanillaHome int  `json:"vanillaHome"`
+		Private     bool `json:"private"`
+	}
+	if json.Unmarshal(b, &probe) == nil && probe.Private {
+		return nil, errors.New("that TV is private; turn on Settings → Rooms → Show this TV to other TVs to share its Home")
 	}
 	if json.Unmarshal(b, &probe) != nil || probe.VanillaHome == 0 {
 		return nil, errors.New("that box's Vanilla Home is too old to share its Home; update its apps first")

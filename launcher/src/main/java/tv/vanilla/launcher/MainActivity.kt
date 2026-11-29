@@ -81,7 +81,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun roomsLoop() {
         while (true) {
             rooms.start()
-            if (widgetOn("rooms")) withContext(Dispatchers.IO) { rooms.poll() }
+            config.value?.roomsTvs?.let { rooms.seed(it) }
+            withContext(Dispatchers.IO) { rooms.poll() }
             delay(if (idle.value) 60_000L else 15_000L)
         }
     }
@@ -133,6 +134,12 @@ class MainActivity : ComponentActivity() {
             val ok = j != null && applyHome(j, copyLive.value)
             Toast.makeText(this@MainActivity, if (ok) "Copied Home from ${p.name}" else "Couldn't copy from ${p.name}. Update its apps first.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    val roomsPrivate by lazy { mutableStateOf(rooms.private) }
+    fun setRoomsPrivate(on: Boolean) {
+        rooms.private = on; roomsPrivate.value = on
+        lifecycleScope.launch(Dispatchers.IO) { rooms.poll() }
     }
 
     /** Whether Copy from another TV also takes its Live TV favorites and look. */

@@ -110,6 +110,17 @@ class MainActivity : ComponentActivity() {
             if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 1) { longBack = true; preview.value?.let { play(it) }; return true }
             if (longBack) { if (event.action == android.view.KeyEvent.ACTION_UP) longBack = false; return true }
         }
+        showRemind.value?.let { (_, ch) ->
+            val ok = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER
+            if (ok || k == android.view.KeyEvent.KEYCODE_BACK) {
+                if (event.action == android.view.KeyEvent.ACTION_UP) { showRemind.value = null; if (ok) play(ch) }
+                return true
+            }
+        }
+        // Previous-channel button in the guide: back to the last channel watched.
+        if (k == android.view.KeyEvent.KEYCODE_LAST_CHANNEL && event.action == android.view.KeyEvent.ACTION_UP) {
+            channels.value.firstOrNull { it.url == settings.lastChannel }?.let { play(it) }; return true
+        }
         kickoff.value?.let { (_, ch) ->
             val ok = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER
             if (ok || k == android.view.KeyEvent.KEYCODE_BACK) {
@@ -271,7 +282,8 @@ class MainActivity : ComponentActivity() {
                 config.value?.let { c -> games.value = withContext(Dispatchers.IO) { fetchGames(c.leagues) }; Repo.games = games.value }
                 writeGlance()
                 checkKickoff()
-                delay(60_000)
+                checkShowReminder()
+                delay(30_000)
             }
         }
     }
@@ -402,18 +414,45 @@ class MainActivity : ComponentActivity() {
 
     private fun startPreview() {
         val ch = channels.value.firstOrNull { it.url == settings.lastChannel } ?: return
-        stopPreview()
-        previewPlayer = androidx.media3.exoplayer.ExoPlayer.Builder(this)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(slowStartHttp())).build().apply {
-                setMediaItem(androidx.media3.common.MediaItem.fromUri(ch.url)); prepare(); playWhenReady = true
-            }
+        val p = Shared.player(this)
+        if (Shared.url() != ch.url || p.playbackState == androidx.media3.common.Player.STATE_IDLE) {
+            p.setMediaItem(androidx.media3.common.MediaItem.fromUri(ch.url)); p.prepare()
+        }
+        p.playWhenReady = true
+        previewPlayer = p
+        Shared.previewing = true
         preview.value = ch
     }
 
-    fun stopPreview() { previewPlayer?.release(); previewPlayer = null; preview.value = null }
+    fun stopPreview(stopStream: Boolean = true) {
+        previewPlayer = null; preview.value = null; Shared.previewing = false
+        if (stopStream) Shared.stopIfUnused()
+    }
+
+    val cellMenu = mutableStateOf<Pair<Channel, Programme?>?>(null)
+    val showRemind = mutableStateOf<Pair<String, Channel>?>(null)
+    fun hasShowReminder(ch: Channel, p: Programme) = remindKey(ch, p) in settings.showReminders
+    fun toggleShowReminder(ch: Channel, p: Programme) {
+        val k = remindKey(ch, p)
+        val now = System.currentTimeMillis()
+        val cur = settings.showReminders.filter { (it.substringBefore('\t').toLongOrNull() ?: 0L) > now - 3_600_000L }.toSet()
+        val on = k !in cur
+        settings.showReminders = if (on) cur + k else cur - k
+        Toast.makeText(this, if (on) "We'll pop up when ${p.title} starts at ${fmtTime(p.start)}" else "Reminder off", Toast.LENGTH_SHORT).show()
+    }
+    private fun checkShowReminder() {
+        if (showRemind.value != null || kickoff.value != null || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        val (k, url, title) = dueShowReminder(settings.showReminders) ?: return
+        Repo.notified += k
+        val ch = channels.value.firstOrNull { it.url == url } ?: return
+        showRemind.value = title to ch
+        window.decorView.postDelayed({ if (showRemind.value?.second == ch) showRemind.value = null }, 60_000)
+    }
 
     fun play(ch: Channel, startAt: Long = 0L) {
-        stopPreview()
+        if (Shared.url() != ch.url) Shared.player?.stop()
+        stopPreview(stopStream = false)
+        if (settings.lastChannel.isNotBlank() && settings.lastChannel != ch.url) Shared.prevUrl = settings.lastChannel
         fromPlayer = true
         settings.lastChannel = ch.url
         settings.pushRecent(profile.value.name, ch.name)

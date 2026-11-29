@@ -440,6 +440,11 @@ class Settings(context: Context) {
         get() = prefs.getInt("ticker", 1)
         set(v) = prefs.edit().putInt("ticker", v).apply()
 
+    /** Show reminders as "start\turl\ttitle". */
+    var showReminders: Set<String>
+        get() = prefs.getStringSet("show_reminders", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("show_reminders", v).apply()
+
     var reminders: Set<String>
         get() = prefs.getStringSet("reminders", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("reminders", v).apply()
@@ -671,3 +676,30 @@ fun slowStartHttp() = androidx.media3.datasource.DefaultHttpDataSource.Factory()
     .setConnectTimeoutMs(15_000)
     .setReadTimeoutMs(30_000)
     .setAllowCrossProtocolRedirects(true)
+
+fun remindKey(ch: Channel, p: Programme) = "${p.start}\t${ch.url}\t${p.title}"
+
+/** A show reminder starting now (2 minutes before to 10 minutes after): (key, url, title). */
+fun dueShowReminder(set: Set<String>, now: Long = System.currentTimeMillis()): Triple<String, String, String>? =
+    set.firstNotNullOfOrNull { k ->
+        val parts = k.split('\t')
+        val start = parts.getOrNull(0)?.toLongOrNull() ?: return@firstNotNullOfOrNull null
+        if (k !in Repo.notified && now in (start - 120_000)..(start + 600_000) && parts.size >= 3) Triple(k, parts[1], parts[2]) else null
+    }
+
+/** One player for the whole app, so going from full screen to the guide's corner window doesn't restart the stream. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+object Shared {
+    var player: androidx.media3.exoplayer.ExoPlayer? = null
+    var inPlayer = false
+    var previewing = false
+    /** The channel before the current one, for the previous-channel button. */
+    var prevUrl = ""
+    fun player(ctx: Context) = player ?: androidx.media3.exoplayer.ExoPlayer.Builder(ctx.applicationContext)
+        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(slowStartHttp()))
+        .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(4_000, 30_000, 1_500, 3_000).build())
+        .build().also { player = it }
+    fun url() = player?.currentMediaItem?.localConfiguration?.uri?.toString()
+    /** Stop the stream if neither the full-screen player nor the guide window is using it. */
+    fun stopIfUnused() { if (!inPlayer && !previewing) player?.stop() }
+}

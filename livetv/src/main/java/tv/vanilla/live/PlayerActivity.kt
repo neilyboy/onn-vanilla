@@ -89,6 +89,17 @@ class PlayerActivity : ComponentActivity() {
         }
     }
     private var retries = 0
+    private var started = false
+    private val showRemind = mutableStateOf<Pair<String, Int>?>(null)
+    private fun checkShowReminder() {
+        if (showRemind.value != null || kickoff.value != null) return
+        val (k, url, title) = dueShowReminder(Settings(this).showReminders) ?: return
+        Repo.notified += k
+        val i = Repo.channels.indexOfFirst { it.url == url }
+        if (i < 0 || i == index.intValue) return
+        showRemind.value = title to i
+        window.decorView.postDelayed({ if (showRemind.value?.second == i) showRemind.value = null }, 60_000)
+    }
     private val playedOnce = mutableStateOf(false)
     // A live stream that sits buffering usually means the provider feed stalled; reconnecting lets Dispatcharr fail over.
     private val stallCheck = Runnable {
@@ -103,11 +114,19 @@ class PlayerActivity : ComponentActivity() {
         Repo.loadCachedPlaylist(this)
         if (Repo.channels.isEmpty()) { finish(); return }
 
-        player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(slowStartHttp()))
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(4_000, 30_000, 1_500, 3_000).build())
-            .build()
-        player.addListener(object : Player.Listener {
+        player = Shared.player(this)
+        player.addListener(listener)
+        // The lineup can refresh between picking a channel and opening the player, so find it by stream URL first.
+        startAt = intent.getLongExtra("start_at", 0L)
+        val url = intent.getStringExtra("url")
+        previousIndex = Repo.channels.indexOfFirst { it.url == Shared.prevUrl }
+        index.intValue = -1
+        tune(url?.let { u -> Repo.channels.indexOfFirst { it.url == u }.takeIf { it >= 0 } } ?: intent.getIntExtra("index", 0))
+
+        setContent { ScaledLook(this) { PlayerScreen() } }
+    }
+
+    private val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering.value = state == Player.STATE_BUFFERING
                 window.decorView.removeCallbacks(stallCheck)
@@ -120,13 +139,6 @@ class PlayerActivity : ComponentActivity() {
                     error.value = "Reconnecting…"
                 } else error.value = "Stream unavailable (${e.errorCodeName})"
             }
-        })
-        // The lineup can refresh between picking a channel and opening the player, so find it by stream URL first.
-        startAt = intent.getLongExtra("start_at", 0L)
-        val url = intent.getStringExtra("url")
-        tune(url?.let { u -> Repo.channels.indexOfFirst { it.url == u }.takeIf { it >= 0 } } ?: intent.getIntExtra("index", 0))
-
-        setContent { ScaledLook(this) { PlayerScreen() } }
     }
 
     private fun tune(i: Int, keepPrevious: Boolean = false) {
@@ -138,7 +150,7 @@ class PlayerActivity : ComponentActivity() {
             var n = 0
             while (isAdultGroup(list[target].group) && n++ < list.size) target = wrap(target + dir)
         }
-        if (!keepPrevious && target != index.intValue) previousIndex = index.intValue
+        if (!keepPrevious && target != index.intValue && index.intValue >= 0) { previousIndex = index.intValue; Shared.prevUrl = list[previousIndex].url }
         if (!keepPrevious) { retries = 0; playedOnce.value = false }
         index.intValue = target
         error.value = null
@@ -147,8 +159,11 @@ class PlayerActivity : ComponentActivity() {
             if (profileName.isNotBlank()) pushRecent(profileName, list[target].name)
         }
         Glance.writePlaying(this, list[target])
-        player.setMediaItem(MediaItem.fromUri(list[target].url))
-        player.prepare()
+        // Already playing this channel (e.g. from the guide's corner window): keep the stream going.
+        if (keepPrevious || Shared.url() != list[target].url || player.playbackState == Player.STATE_IDLE) {
+            player.setMediaItem(MediaItem.fromUri(list[target].url))
+            player.prepare()
+        }
         val wait = startAt - System.currentTimeMillis()
         startAt = 0L
         if (wait in 1..15_000) {
@@ -159,6 +174,14 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        showRemind.value?.let { (_, i) ->
+            val k = event.keyCode
+            val ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+            if (ok || k == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) { showRemind.value = null; if (ok) tune(i) }
+                return true
+            }
+        }
         kickoff.value?.let { (_, i) ->
             val k = event.keyCode
             val ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
@@ -189,22 +212,26 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (::player.isInitialized) player.pause()
+        Shared.inPlayer = false
+        // Back to the guide keeps the stream for its corner window; anything else pauses it.
+        if (::player.isInitialized) { if (isFinishing) window.decorView.postDelayed({ Shared.stopIfUnused() }, 1_500) else player.pause() }
         Glance.writePlaying(this, null)
     }
 
     override fun onStart() {
         super.onStart()
-        if (::player.isInitialized && player.playbackState != Player.STATE_IDLE) {
+        Shared.inPlayer = true
+        if (started && ::player.isInitialized && player.playbackState != Player.STATE_IDLE) {
             // Live streams: jump back to the live edge instead of resuming stale buffer.
             tune(index.intValue, keepPrevious = true)
         }
+        started = true
     }
 
     override fun onDestroy() {
         window.decorView.removeCallbacks(stallCheck)
         window.decorView.removeCallbacks(commitTyped)
-        if (::player.isInitialized) player.release()
+        if (::player.isInitialized) { player.removeListener(listener); if (!isFinishing) Shared.stopIfUnused() }
         super.onDestroy()
     }
 
@@ -251,10 +278,12 @@ class PlayerActivity : ComponentActivity() {
                         if (g.isNotEmpty()) { games.value = g; Repo.games = g }
                     }
                     checkKickoff()
-                    delay(60_000)
+                    checkShowReminder()
+                    delay(30_000)
                 }
             }
             if (tickerMode > 0 && !showList.value) ScoreBar(games.value, tickerMode, Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
+            showRemind.value?.let { (t, i) -> RemindCard(t, Repo.channels.getOrNull(i)?.name ?: "", Palette.live, Modifier.align(Alignment.BottomEnd)) }
             kickoff.value?.let { (g, i) -> KickoffCard(g, Repo.channels.getOrNull(i)?.name ?: "", Palette.live, Modifier.align(Alignment.BottomEnd)) }
 
             AnimatedVisibility(overlay && !showList.value, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {

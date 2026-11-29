@@ -68,7 +68,7 @@ import java.time.format.DateTimeFormatter
 private enum class Tab(val label: String) { Home("Home"), Sports("Sports"), Guide("Guide"), Favorites("Favorites"), Movies("Movies"), Series("Series"), Search("Search"), Settings("Settings") }
 
 private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
-private fun fmtTime(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(timeFmt)
+fun fmtTime(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(timeFmt)
 private fun fmtKickoff(ms: Long): String {
     val z = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     val today = LocalDateTime.now().toLocalDate()
@@ -136,6 +136,8 @@ fun LiveApp(a: MainActivity) {
             }
         }
         if (a.mvPicker.value) MultiviewPicker(a, accent)
+        a.cellMenu.value?.let { (ch, p) -> CellMenu(a, ch, p, accent) }
+        a.showRemind.value?.let { (t, ch) -> RemindCard(t, ch.name, accent, Modifier.align(Alignment.BottomEnd)) }
         a.kickoff.value?.let { (g, ch) -> KickoffCard(g, ch.name, accent, Modifier.align(Alignment.BottomEnd)) }
         if (a.typed.value.isNotEmpty()) {
             Text(
@@ -702,7 +704,7 @@ private fun GuideRow(
         }
         Spacer(Modifier.width(8.dp))
         if (visible.isEmpty()) {
-            GuideCell(ch.name, "", dpPerMs * windowMs.toFloat(), false, accent, { a.play(ch) }, { a.toggleFavorite(ch) }, nowMod) { onFocus(ch to null) }
+            GuideCell(ch.name, "", dpPerMs * windowMs.toFloat(), false, accent, { a.play(ch) }, { a.cellMenu.value = ch to null }, nowMod) { onFocus(ch to null) }
         } else {
             var cursor = windowStart
             val nowMs = System.currentTimeMillis()
@@ -714,7 +716,7 @@ private fun GuideRow(
                 val now = System.currentTimeMillis()
                 GuideCell(
                     p.title, "${fmtTime(p.start)}", dpPerMs * (e - s).toFloat() - 4.dp, p.start <= now && p.stop > now, accent,
-                    { a.play(ch) }, { a.toggleFavorite(ch) }, if (p === target) nowMod else Modifier,
+                    { a.play(ch) }, { a.cellMenu.value = ch to p }, if (p === target) nowMod else Modifier,
                 ) { onFocus(ch to p) }
                 Spacer(Modifier.width(4.dp))
                 cursor = e
@@ -795,6 +797,60 @@ fun KickoffCard(g: Game, channel: String, accent: Color, modifier: Modifier) {
     }
 }
 
+@Composable
+fun RemindCard(title: String, channel: String, accent: Color, modifier: Modifier) {
+    Column(
+        modifier.padding(40.dp).width(440.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0101218))
+            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp)).padding(20.dp)
+    ) {
+        Text("STARTING NOW", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text("on $channel", color = Palette.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("OK to watch  ·  Back to dismiss", color = Color(0x99FFFFFF), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+/** Hold OK on a guide show: watch, remind, favorite. */
+@Composable
+private fun CellMenu(a: MainActivity, ch: Channel, p: Programme?, accent: Color) {
+    val close = { a.cellMenu.value = null }
+    val now = System.currentTimeMillis()
+    val future = p != null && p.start > now
+    val items = buildList<Pair<String, () -> Unit>> {
+        add((if (future) "Watch ${ch.name} now" else "Watch") to { close(); a.play(ch) })
+        if (future && p != null) add((if (a.hasShowReminder(ch, p)) "Cancel reminder" else "Remind me at ${fmtTime(p.start)}") to { close(); a.toggleShowReminder(ch, p) })
+        add((if (ch.name in a.favorites.value) "Remove from favorites" else "Add to favorites") to { close(); a.toggleFavorite(ch) })
+    }
+    val first = remember { FocusRequester() }
+    // The OK release from the long press that opened this menu must not pick an item.
+    var armed by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = close) {
+        Column(
+            Modifier.width(420.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xF0101218))
+                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp)).padding(18.dp)
+                .onPreviewKeyEvent { ev ->
+                    val ok = ev.key == Key.DirectionCenter || ev.key == Key.Enter
+                    if (!ok) false
+                    else if (ev.type == KeyEventType.KeyDown) { if (ev.nativeKeyEvent.repeatCount == 0) { armed = true; false } else true }
+                    else !armed
+                }
+        ) {
+            Text(p?.title ?: ch.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(ch.name, p?.let { "${fmtTime(it.start)} – ${fmtTime(it.stop)}" }).joinToString("  ·  "), color = Palette.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+            items.forEachIndexed { i, (label, act) ->
+                Surface(
+                    onClick = act,
+                    modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).fillMaxWidth().padding(top = 6.dp),
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+                    colors = ClickableSurfaceDefaults.colors(containerColor = Palette.card, focusedContainerColor = Palette.text, contentColor = Palette.text, focusedContentColor = Palette.bg),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+                ) { Text(label, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), maxLines = 1) }
+            }
+        }
+        LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
+    }
+}
+
 // ---------------------------------------------------------------- Search
 
 @Composable
@@ -849,7 +905,7 @@ private fun SearchTab(a: MainActivity, accent: Color) {
             if (results.channels.isNotEmpty()) item("ch") { ChannelShelf(a, "Channels", results.channels, guide, accent, null) }
             if (results.shows.isNotEmpty()) {
                 item("sh") { Text("Shows", color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 48.dp, top = 14.dp, bottom = 4.dp)) }
-                items(results.shows, key = { "${it.first.index}-${it.second.start}" }) { (ch, p) -> ShowRow(ch, p, accent) { a.play(ch) } }
+                items(results.shows, key = { "${it.first.index}-${it.second.start}" }) { (ch, p) -> ShowRow(ch, p, accent, { a.cellMenu.value = ch to p }) { a.play(ch) } }
             }
             if (q.trim().length >= 2 && results.channels.isEmpty() && results.shows.isEmpty()) {
                 item { Text("Nothing matches \"${q.trim()}\"", color = Palette.sub, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 48.dp)) }
@@ -859,10 +915,10 @@ private fun SearchTab(a: MainActivity, accent: Color) {
 }
 
 @Composable
-private fun ShowRow(ch: Channel, p: Programme, accent: Color, onClick: () -> Unit) {
+private fun ShowRow(ch: Channel, p: Programme, accent: Color, onLong: () -> Unit = {}, onClick: () -> Unit) {
     val live = p.start <= System.currentTimeMillis()
     Surface(
-        onClick = onClick,
+        onClick = onClick, onLongClick = onLong,
         modifier = Modifier.padding(horizontal = 48.dp).fillMaxWidth(0.75f),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Palette.card, focusedContainerColor = Palette.cardFocused, contentColor = Palette.text, focusedContentColor = Palette.text),

@@ -66,7 +66,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private enum class Tab(val label: String) { Home("Home"), Sports("Sports"), Guide("Guide"), Favorites("Favorites"), Movies("Movies"), Series("Series"), Search("Search"), Settings("Settings") }
+private enum class Tab(val label: String) { Home("Home"), Sports("Sports"), Guide("Guide"), Favorites("Favorites"), Movies("Movies"), Series("Series"), Search("Search"), Recordings("Recordings"), Settings("Settings") }
 
 private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
 fun fmtTime(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(timeFmt)
@@ -113,7 +113,7 @@ fun LiveApp(a: MainActivity) {
     }
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density * look.scale * BASE_SCALE, d.fontScale * look.text)) {
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(Palette.bg, Color.White, 0.04f), Palette.bg, Palette.bg)))) {
+    Box(Modifier.fillMaxSize().background(backdrop(look, accent))) {
         a.sourceForm.value?.let { SourceForm(a, it, accent) }
         if (a.status.value == "setup") { SetupScreen(a, accent); return@Box }
         a.pinFor.value?.let { p -> PinPad("Enter PIN for ${p.name}", p.pin.length, accent, a::unlock) { a.pinFor.value = null }; return@Box }
@@ -132,6 +132,7 @@ fun LiveApp(a: MainActivity) {
                     Tab.Movies -> c?.vodSources?.takeIf { it.isNotEmpty() }?.let { VodSources(a, it, false, accent) }
                     Tab.Series -> c?.vodSources?.takeIf { it.isNotEmpty() }?.let { VodSources(a, it, true, accent) }
                     Tab.Search -> SearchTab(a, accent)
+                    Tab.Recordings -> RecordingsTab(a, accent)
                     Tab.Settings -> LookTab(a, accent)
                 }
             }
@@ -859,8 +860,14 @@ private fun CellMenu(a: MainActivity, ch: Channel, p: Programme?, accent: Color)
         else add((if (future) "Watch ${ch.name} now" else "Watch live") to { close(); a.play(ch) })
         if (p != null && archived && p.stop > now) add("Play from start" to { close(); a.playCatchup(ch, p) })
         if (future && p != null) add((if (a.hasShowReminder(ch, p)) "Cancel reminder" else "Remind me at ${fmtTime(p.start)}") to { close(); a.toggleShowReminder(ch, p) })
+        if (p != null && p.stop > now) add((if (a.isRecording(ch, p)) "Cancel recording" else if (p.start <= now) "Record now" else "Record") to { close(); a.toggleRecord(ch, p) })
         add((if (ch.name in a.favorites.value) "Remove from favorites" else "Add to favorites") to { close(); a.toggleFavorite(ch) })
     }
+    MenuDialog(p?.title ?: ch.name, listOfNotNull(ch.name, p?.let { "${fmtTime(it.start)} – ${fmtTime(it.stop)}" }).joinToString("  ·  "), items, accent, close)
+}
+
+@Composable
+private fun MenuDialog(title: String, sub: String, items: List<Pair<String, () -> Unit>>, accent: Color, close: () -> Unit) {
     val first = remember { FocusRequester() }
     // The OK release from the long press that opened this menu must not pick an item.
     var armed by remember { mutableStateOf(false) }
@@ -875,8 +882,8 @@ private fun CellMenu(a: MainActivity, ch: Channel, p: Programme?, accent: Color)
                     else !armed
                 }
         ) {
-            Text(p?.title ?: ch.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(ch.name, p?.let { "${fmtTime(it.start)} – ${fmtTime(it.stop)}" }).joinToString("  ·  "), color = Palette.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = Palette.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
             items.forEachIndexed { i, (label, act) ->
                 Surface(
                     onClick = act,
@@ -888,6 +895,85 @@ private fun CellMenu(a: MainActivity, ch: Channel, p: Programme?, accent: Color)
             }
         }
         LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
+    }
+}
+
+// ---------------------------------------------------------------- Recordings
+
+private val dayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE MMM d · h:mm a")
+private fun fmtDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dayFmt)
+
+@Composable
+private fun RecordingsTab(a: MainActivity, accent: Color) {
+    val tick = a.recTick.intValue
+    val dvr = a.config.value?.dvr
+    var sched by remember { mutableStateOf<List<Recorder.Rec>>(emptyList()) }
+    var saved by remember { mutableStateOf<List<Recorder.Saved>>(emptyList()) }
+    var server by remember { mutableStateOf<List<Dvr.Item>>(emptyList()) }
+    var menu by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(tick, dvr) {
+        while (true) {
+            withContext(Dispatchers.IO) {
+                sched = Recorder.scheduled(a); saved = Recorder.saved(a)
+                server = dvr?.let { d -> runCatching { d.list() }.getOrDefault(emptyList()) } ?: emptyList()
+            }
+            delay(20_000)
+        }
+    }
+    val now = System.currentTimeMillis()
+    val upcoming = sched.filter { it.start > now }
+    LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (upcoming.isEmpty() && saved.isEmpty() && server.isEmpty()) item {
+            Text("No recordings yet. Hold OK on a show in the guide and pick Record.", color = Palette.sub, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 48.dp, vertical = 12.dp))
+        }
+        fun header(t: String) = item { Text(t, color = Palette.sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 48.dp, top = 10.dp)) }
+        if (upcoming.isNotEmpty()) {
+            header("Scheduled on this TV")
+            items(upcoming, key = { "s" + it.key }) { r ->
+                RecRow(fmtDay(r.start), r.title, r.channel, null, accent, { menu = Triple(r.title, "Cancel recording") { Recorder.cancel(a, r.start, r.url); a.recTick.intValue++ } }) {}
+            }
+        }
+        if (saved.isNotEmpty()) {
+            header("On this TV  ·  ${Recorder.size(Recorder.dir(a).let { it.parentFile ?: it }.usableSpace)} free")
+            items(saved, key = { "f" + it.file.path }) { s ->
+                RecRow(fmtDay(s.start), s.title, "${s.channel}  ·  ${Recorder.size(s.file.length())}", if (s.recording) "REC" else null, accent,
+                    { menu = Triple(s.title, if (s.recording) "Stop and delete" else "Delete recording") { Recorder.delete(a, s); a.recTick.intValue++ } }) {
+                    a.playVod("file://" + s.file.path, s.title, s.channel, s.logo, "rec:" + s.file.name)
+                }
+            }
+        }
+        if (dvr != null && server.isNotEmpty()) {
+            header("On Dispatcharr")
+            items(server, key = { "d${it.id}" }) { d ->
+                val future = d.start > now
+                RecRow(fmtDay(d.start), d.title, d.channel, if (future) null else if (d.stop > now) "REC" else null, accent,
+                    { menu = Triple(d.title, if (future) "Cancel recording" else "Delete recording") { scope.launch { withContext(Dispatchers.IO) { runCatching { dvr.delete(d.id) } }; a.recTick.intValue++ } } }) {
+                    if (!future) a.playVod(dvr.fileUrl(d), d.title, d.channel, "", "rec:dvr${d.id}", apiKey = dvr.key)
+                }
+            }
+        }
+    }
+    menu?.let { (t, label, act) -> MenuDialog(t, "", listOf(label to { menu = null; act() }, "Back" to { menu = null }), accent) { menu = null } }
+}
+
+@Composable
+private fun RecRow(time: String, title: String, sub: String, badge: String?, accent: Color, onLong: () -> Unit, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, onLongClick = onLong,
+        modifier = Modifier.padding(horizontal = 48.dp).fillMaxWidth(0.75f),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = Palette.card, focusedContainerColor = Palette.cardFocused, contentColor = Palette.text, focusedContentColor = Palette.text),
+        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Palette.text))),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(time, sub).filter { it.isNotBlank() }.joinToString("  ·  "), color = Palette.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (badge != null) Pill(badge, accent)
+        }
     }
 }
 
@@ -985,6 +1071,12 @@ private fun LookTab(a: MainActivity, accent: Color) {
     val first = remember { FocusRequester() }
     val pct = { f: Float -> "${(f * 100).toInt()}%" }
     val armed = remember { mutableStateOf<String?>(null) }
+    var pick by remember { mutableStateOf<String?>(null) }
+    val accReq = remember { FocusRequester() }
+    val bgReq = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    a.recTick.intValue
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Appearance", color = Palette.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold); Text("Press OK to change. Saved on this TV.", color = Palette.sub, fontSize = 14.sp) }
         item { LookRow("Who's watching", a.profile.value.name, accent, Modifier.focusRequester(first)) { a.cycleProfile() } }
@@ -1003,10 +1095,9 @@ private fun LookTab(a: MainActivity, accent: Color) {
         item { LookRow("Guide rows", Look.ROWS[l.rows.coerceIn(0, 2)], accent) { a.setLook(l.copy(rows = (l.rows + 1) % 3)) } }
         item { LookRow("Guide shows", "${l.guideHours} hours", accent) { a.setLook(l.copy(guideHours = Look.HOURS.next(l.guideHours))) } }
         item { LookRow("Guide channel logos", if (l.guideLogos) "On" else "Off", accent) { a.setLook(l.copy(guideLogos = !l.guideLogos)) } }
-        item { LookRow("Accent color", Look.ACCENTS.firstOrNull { it.first == l.accent }?.second ?: l.accent, accent, swatch = accent) {
-            a.setLook(l.copy(accent = Look.ACCENTS.map { it.first }.next(l.accent))) } }
-        item { LookRow("Background", l.background.replaceFirstChar { it.uppercase() }, accent, swatch = Palette.bg) {
-            a.setLook(l.copy(background = Look.BACKGROUNDS.keys.toList().next(l.background))) } }
+        item { LookRow("Accent color", Look.ACCENTS.firstOrNull { it.first == l.accent }?.second ?: l.accent, accent, Modifier.focusRequester(accReq), swatch = accent) { pick = "accent" } }
+        item { LookRow("Background", l.background.replaceFirstChar { it.uppercase() }, accent, Modifier.focusRequester(bgReq), swatch = Palette.bg) {
+            pick = "background" } }
         item {
             val kids = a.profile.value.kids
             LookRow("Adult channels in guide", if (kids) "Hidden for ${a.profile.value.name}" else if (l.adult) "Shown" else "Hidden", accent) {
@@ -1015,11 +1106,80 @@ private fun LookTab(a: MainActivity, accent: Color) {
         }
         item { LookRow("Empty event slots", if (l.emptySlots) "Shown" else "Hidden until a game is on", accent) { a.setLook(l.copy(emptySlots = !l.emptySlots)) } }
         item { LookRow("Score bar while watching", listOf("Off", "Favorite teams", "All live games")[a.ticker.intValue.coerceIn(0, 2)], accent) { a.cycleTicker() } }
+        item { LookRow("Record to", if (a.recordTo.value == "dispatcharr") (if (a.config.value?.dvr != null) "Dispatcharr DVR" else "Dispatcharr (set up in the wizard)") else "This TV", accent) { a.cycleRecordTo() } }
+        item {
+            val d = Recorder.drives(a).firstOrNull { it.path == a.settings.recordDrive }
+            LookRow("Save recordings on", d?.let { Recorder.driveName(it) } ?: "Automatic (most free space)", accent) { a.cycleRecordDrive() }
+        }
         item { LookRow("Open on last channel", if (a.resumeLast.value) "On" else "Off", accent) { a.toggleResumeLast() } }
         item { LookRow("Reset appearance", "", accent) { a.setLook(Look()) } }
         item { LookRow("Reload playlist & guide", "", accent) { a.reload(true) } }
         item { Text("${a.channels.value.size} channels · ${a.config.value?.feeds()?.joinToString(", ") { it.name } ?: ""}", color = Palette.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         sourceRows(a, accent, armed) { label, value, onClick -> LookRow(label, value, accent, onClick = onClick) }
+    }
+    pick?.let { what ->
+        // Move focus off the swatches before removing them, or the key event lands on a detached node.
+        val back = { runCatching { (if (what == "accent") accReq else bgReq).requestFocus() }; scope.launch { delay(40); pick = null }; Unit }
+        val cfgAccent = parseColor(a.config.value?.accent ?: "", Palette.live)
+        val opts = if (what == "accent") Look.ACCENTS.map { (k, n) -> Triple(k, n, SolidColor(if (k.isBlank()) cfgAccent else parseColor(k, cfgAccent)) as Brush) }
+            else Look.BACKGROUNDS.map { (k, t) -> Triple(k, k.replaceFirstChar { it.uppercase() }, backdrop(Look(background = k), accent, t.first)) }
+        DisposableEffect(what) {
+            val h: () -> Boolean = { back(); true }
+            a.tabBack = h
+            onDispose { if (a.tabBack === h) a.tabBack = null }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 40.dp)) {
+            ColorPicker(if (what == "accent") "Accent color" else "Background", opts, if (what == "accent") l.accent else l.background, accent,
+                onFocus = { k -> a.setLook(if (what == "accent") a.look.value.copy(accent = k) else a.look.value.copy(background = k)) },
+                done = back, left = { pick = null })
+        }
+    }
+    }
+}
+
+/** The full-screen backdrop for a look: a gradient, a glow of the accent color, or a faint top sheen. */
+fun backdrop(l: Look, accent: Color, base: Color = Palette.bg): Brush {
+    val g = Look.GRADIENTS[l.background]
+    return when {
+        g != null -> Brush.linearGradient(g)
+        l.background == "accent glow" -> Brush.linearGradient(listOf(lerp(accent, Color.Black, 0.7f), lerp(accent, base, 0.92f), base))
+        else -> Brush.verticalGradient(listOf(lerp(base, Color.White, 0.04f), base, base))
+    }
+}
+
+/** A grid of swatches beside the settings list. Moving onto one previews it; OK or Back closes. */
+@Composable
+private fun ColorPicker(title: String, opts: List<Triple<String, String, Brush>>, current: String, accent: Color,
+                        onFocus: (String) -> Unit, done: () -> Unit, left: () -> Unit) {
+    val req = remember { FocusRequester() }
+    var name by remember { mutableStateOf(opts.firstOrNull { it.first == current }?.second ?: "") }
+    var had by remember { mutableStateOf(false) }
+    val start = opts.indexOfFirst { it.first == current }.coerceAtLeast(0)
+    LaunchedEffect(Unit) { delay(60); runCatching { req.requestFocus() } }
+    Column(
+        Modifier.width(380.dp).clip(RoundedCornerShape(16.dp)).background(Palette.card.copy(alpha = 0.97f))
+            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp)).padding(16.dp)
+            .onFocusChanged { if (it.hasFocus) had = true else if (had) left() }
+    ) {
+        Text(title, color = Palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(name, color = Palette.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+        LazyVerticalGrid(GridCells.Fixed(5), Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
+            items(opts.size) { i ->
+                val (k, n, b) = opts[i]
+                Surface(
+                    onClick = done,
+                    modifier = (if (i == start) Modifier.focusRequester(req) else Modifier).size(52.dp)
+                        .onFocusChanged { if (it.isFocused) { name = n; onFocus(k) } },
+                    shape = ClickableSurfaceDefaults.shape(CircleShape),
+                    colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
+                    border = ClickableSurfaceDefaults.border(
+                        border = Border(BorderStroke(1.dp, Palette.sub.copy(alpha = if (k == current) 1f else 0.3f))),
+                        focusedBorder = Border(BorderStroke(3.dp, Color.White))),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
+                ) { Box(Modifier.fillMaxSize().background(b)) }
+            }
+        }
     }
 }
 

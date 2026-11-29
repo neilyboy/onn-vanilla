@@ -12,10 +12,11 @@ object Palette {
     val text = Color(0xFFF2F2F2)
     val sub = Color(0xFF9AA0AA)
     val live = Color(0xFFE5484D)
+    var gradient by mutableStateOf<List<Color>?>(null)
 
     fun apply(look: Look) {
         val (b, c, f) = Look.BACKGROUNDS[look.background] ?: Look.BACKGROUNDS.getValue("midnight")
-        bg = b; card = c; cardFocused = f
+        bg = b; card = c; cardFocused = f; gradient = Look.GRADIENTS[look.background]
     }
 }
 

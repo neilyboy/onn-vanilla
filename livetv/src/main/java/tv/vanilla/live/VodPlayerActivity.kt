@@ -56,7 +56,11 @@ class VodPlayerActivity : ComponentActivity() {
             override fun onIsPlayingChanged(isPlaying: Boolean) { paused.value = !isPlaying && player.playbackState == Player.STATE_READY }
             override fun onPlayerError(e: PlaybackException) { error.value = "Can't play this title (${e.errorCodeName})" }
         })
-        player.setMediaItem(MediaItem.fromUri(url))
+        val apiKey = intent.getStringExtra("apikey")
+        if (apiKey == null) player.setMediaItem(MediaItem.fromUri(url))
+        else player.setMediaSource(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+            androidx.media3.datasource.DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("X-API-Key" to apiKey))
+        ).createMediaSource(MediaItem.fromUri(url)))
         val start = ResumeStore.get(this, profile, key)?.pos ?: 0L
         player.prepare()
         if (start > 0) player.seekTo(start)
@@ -65,7 +69,7 @@ class VodPlayerActivity : ComponentActivity() {
     }
 
     private fun save() {
-        if (!::player.isInitialized || player.duration <= 0 || key.startsWith("catchup:")) return
+        if (!::player.isInitialized || player.duration <= 0 || key.startsWith("catchup:") || key.startsWith("rec:")) return
         ResumeStore.save(
             this, profile,
             Resume(key, title, subtitle, intent.getStringExtra("poster") ?: "", intent.getStringExtra("url") ?: "", player.currentPosition, player.duration, System.currentTimeMillis()),

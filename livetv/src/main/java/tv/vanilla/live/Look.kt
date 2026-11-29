@@ -36,14 +36,39 @@ data class Look(
         val HEROES = listOf("Off", "Compact", "Large")
         val LAYOUTS = linkedMapOf("classic" to "Classic grid", "river" to "River: what's on now, by topic", "surf" to "Surf: full-screen channel flipping")
         val ACCENTS = listOf(
-            "" to "From config", "#E5484D" to "Red", "#3E8BFF" to "Blue", "#30A46C" to "Green",
-            "#F76B15" to "Orange", "#8E4EC6" to "Purple", "#12A594" to "Teal", "#FFC53D" to "Gold", "#EDEDED" to "White",
+            "" to "From config", "#E5484D" to "Red", "#E93D82" to "Crimson", "#D6409F" to "Pink", "#AB4ABA" to "Magenta",
+            "#8E4EC6" to "Purple", "#6E56CF" to "Violet", "#3E63DD" to "Indigo", "#3E8BFF" to "Blue", "#68DDFD" to "Sky",
+            "#00A2C7" to "Cyan", "#12A594" to "Teal", "#4CC38A" to "Mint", "#30A46C" to "Green", "#99D52A" to "Lime",
+            "#FFE629" to "Yellow", "#FFC53D" to "Gold", "#FFB224" to "Amber", "#F76B15" to "Orange", "#E54D2E" to "Tomato",
+            "#AD7F58" to "Brown", "#A18072" to "Bronze", "#BCBBB5" to "Sand", "#9BA1A6" to "Silver", "#EDEDED" to "White",
         )
         val BACKGROUNDS = linkedMapOf(
             "midnight" to Triple(Color(0xFF0B0D12), Color(0xFF171A22), Color(0xFF262B38)),
             "oled" to Triple(Color(0xFF000000), Color(0xFF111111), Color(0xFF222222)),
             "navy" to Triple(Color(0xFF0A1428), Color(0xFF14213D), Color(0xFF22345C)),
             "graphite" to Triple(Color(0xFF161616), Color(0xFF222222), Color(0xFF333333)),
+            "slate" to Triple(Color(0xFF111820), Color(0xFF1C2530), Color(0xFF2A3644)),
+            "plum" to Triple(Color(0xFF160F1E), Color(0xFF221A2E), Color(0xFF332742)),
+            "wine" to Triple(Color(0xFF1A0C10), Color(0xFF28151B), Color(0xFF3A2129)),
+            "forest" to Triple(Color(0xFF0C1610), Color(0xFF15231A), Color(0xFF213528)),
+            "teal" to Triple(Color(0xFF08171A), Color(0xFF112428), Color(0xFF1C363B)),
+            "espresso" to Triple(Color(0xFF17110D), Color(0xFF231B15), Color(0xFF342920)),
+            "accent glow" to Triple(Color(0xFF0B0D12), Color(0xFF171A22), Color(0xFF262B38)),
+            "aurora" to Triple(Color(0xFF0B1A2A), Color(0xFF15263A), Color(0xFF223A52)),
+            "northern lights" to Triple(Color(0xFF0A1B22), Color(0xFF142A30), Color(0xFF203E46)),
+            "ocean" to Triple(Color(0xFF0A1628), Color(0xFF13233A), Color(0xFF1F3552)),
+            "sunset" to Triple(Color(0xFF1A0E1E), Color(0xFF28182E), Color(0xFF3A2542)),
+            "ember" to Triple(Color(0xFF180C0A), Color(0xFF261613), Color(0xFF38221D)),
+            "dusk" to Triple(Color(0xFF131226), Color(0xFF1E1C36), Color(0xFF2C2A4C)),
+        )
+        /** Backgrounds drawn as a diagonal gradient; "accent glow" is built from the accent color at draw time. */
+        val GRADIENTS = mapOf(
+            "aurora" to listOf(Color(0xFF0B1A2A), Color(0xFF0E2B2E), Color(0xFF1A1033)),
+            "northern lights" to listOf(Color(0xFF0A2A22), Color(0xFF0B1B2A), Color(0xFF120B24)),
+            "ocean" to listOf(Color(0xFF06223A), Color(0xFF0A1628), Color(0xFF05090F)),
+            "sunset" to listOf(Color(0xFF2A1022), Color(0xFF1A0E1E), Color(0xFF0D0B14)),
+            "ember" to listOf(Color(0xFF2B1208), Color(0xFF180C0A), Color(0xFF0B0909)),
+            "dusk" to listOf(Color(0xFF1E1B3A), Color(0xFF131226), Color(0xFF0A0A12)),
         )
 
         fun load(context: Context): Look? {

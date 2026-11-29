@@ -64,6 +64,7 @@ type Setup struct {
 	Boxes           []string       `json:"boxes"`
 	XcUser          string         `json:"xcUser,omitempty"`
 	XcPass          string         `json:"xcPass,omitempty"`
+	DvrKey          string         `json:"dvrKey,omitempty"`
 	Sources         []Source       `json:"sources,omitempty"`
 }
 
@@ -209,6 +210,7 @@ func (s Setup) boxConfig() (map[string]any, error) {
 			"profiles":    profiles,
 			"ask_profile": s.AskProfile,
 			"xc":          xcConfig(s),
+			"dvr":         dvrConfig(s),
 			"sources":     s.Sources,
 			"network_aliases": map[string][]string{
 				"Prime Video": {"Prime Video NFL", "Amazon Prime"},
@@ -230,6 +232,14 @@ func firstNonEmpty(v ...string) string {
 }
 
 // xcConfig is the Dispatcharr Xtream login Live TV uses for Movies & Series (nil when not enabled).
+// dvrConfig lets Live TV schedule and play Dispatcharr DVR recordings.
+func dvrConfig(s Setup) any {
+	if s.DvrKey == "" || s.Server == "" {
+		return nil
+	}
+	return map[string]any{"url": strings.TrimRight(s.Server, "/"), "api_key": s.DvrKey}
+}
+
 func xcConfig(s Setup) any {
 	if s.XcUser == "" || s.XcPass == "" {
 		return nil

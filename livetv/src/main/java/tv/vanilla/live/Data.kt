@@ -95,6 +95,7 @@ data class LiveConfig(
     val profiles: List<Profile> = DEFAULT_PROFILES,
     val askProfile: Boolean = false,
     val xc: Xc? = null,
+    val dvr: Dvr? = null,
     /** Extra IPTV sources: added on the TV or sent by the setup app. */
     val sources: List<Source> = emptyList(),
 ) {
@@ -445,6 +446,21 @@ class Settings(context: Context) {
         get() = prefs.getStringSet("show_reminders", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("show_reminders", v).apply()
 
+    /** Folder of the drive recordings on this TV go to; blank picks the one with the most space. */
+    var recordDrive: String
+        get() = prefs.getString("record_drive", "") ?: ""
+        set(v) = prefs.edit().putString("record_drive", v).apply()
+
+    /** Where new recordings go: "box" or "dispatcharr". */
+    var recordTo: String
+        get() = prefs.getString("record_to", "box") ?: "box"
+        set(v) = prefs.edit().putString("record_to", v).apply()
+
+    /** Recordings scheduled on this TV, see [Recorder.Rec]. */
+    var recordings: Set<String>
+        get() = prefs.getStringSet("box_recordings", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("box_recordings", v).commit().let { }
+
     var reminders: Set<String>
         get() = prefs.getStringSet("reminders", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("reminders", v).apply()
@@ -484,6 +500,10 @@ fun parseLiveConfig(text: String?, settings: Settings): LiveConfig {
             val base = o.optString("url").ifBlank { Regex("^https?://[^/]+").find(settings.m3uOverride.ifBlank { live.optString("m3u_url", "") })?.value ?: "" }
             val u = o.optString("username"); val p = o.optString("password")
             if (base.isBlank() || u.isBlank() || p.isBlank()) null else Xc(base.trimEnd('/'), u, p)
+        },
+        dvr = live.optJSONObject("dvr")?.let { o ->
+            val u = o.optString("url").trimEnd('/'); val k = o.optString("api_key")
+            if (u.isBlank() || k.isBlank()) null else Dvr(u, k)
         },
         sources = (Source.list(live.optJSONArray("sources"), fromSetup = true) + settings.sources).distinctBy { it.m3u() },
         profiles = live.optJSONArray("profiles")?.let { a ->

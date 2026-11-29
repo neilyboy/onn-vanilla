@@ -38,6 +38,20 @@ func dcLogin(base, user, pass string) (*dcClient, error) {
 	return c, nil
 }
 
+// apiKey returns the user's Dispatcharr API key, creating one only when they have none.
+func (c *dcClient) apiKey() (string, error) {
+	var out struct {
+		Key string `json:"key"`
+	}
+	if err := c.do("GET", "/api/accounts/api-keys/", nil, &out); err == nil && out.Key != "" {
+		return out.Key, nil
+	}
+	if err := c.do("POST", "/api/accounts/api-keys/generate/", map[string]any{}, &out); err != nil {
+		return "", err
+	}
+	return out.Key, nil
+}
+
 func (c *dcClient) do(method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {

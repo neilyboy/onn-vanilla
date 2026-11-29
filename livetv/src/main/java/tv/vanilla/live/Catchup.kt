@@ -15,6 +15,8 @@ object Catchup {
     @Volatile private var byNum: Map<String, Entry> = emptyMap()
     @Volatile private var byName: Map<String, Entry> = emptyMap()
     @Volatile private var xc: Xc? = null
+    @Volatile private var idNum: Map<String, Int> = emptyMap()
+    @Volatile private var idName: Map<String, Int> = emptyMap()
     private var loadedAt = 0L
     private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm").withZone(ZoneOffset.UTC)
 
@@ -24,6 +26,7 @@ object Catchup {
         val conn = URL(x.api("get_live_streams")).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000; conn.readTimeout = 90_000
         val num = HashMap<String, Entry>(); val name = HashMap<String, Entry>()
+        val allNum = HashMap<String, Int>(); val allName = HashMap<String, Int>()
         conn.inputStream.use { ins ->
             JsonReader(ins.bufferedReader()).use { r ->
                 r.beginArray()
@@ -39,12 +42,13 @@ object Catchup {
                         else -> r.skipValue()
                     }
                     r.endObject()
+                    if (id > 0) { allNum[n.substringBefore('.')] = id; allName[nm.lowercase()] = id }
                     if (arch == 1 && id > 0) { val e = Entry(id, days.coerceAtLeast(1)); num[n.substringBefore('.')] = e; name[nm.lowercase()] = e }
                 }
                 r.endArray()
             }
         }
-        byNum = num; byName = name; xc = x; loadedAt = System.currentTimeMillis()
+        byNum = num; byName = name; idNum = allNum; idName = allName; xc = x; loadedAt = System.currentTimeMillis()
     }
 
     private fun str(r: JsonReader): String = when (r.peek()) {
@@ -53,6 +57,9 @@ object Catchup {
         JsonToken.BEGIN_ARRAY, JsonToken.BEGIN_OBJECT -> { r.skipValue(); "" }
         else -> r.nextString()
     }
+
+    /** Dispatcharr's channel id (its Xtream stream id), for DVR. */
+    fun channelId(ch: Channel): Int? = idNum[ch.number.substringBefore('.')] ?: idName[ch.name.lowercase()]
 
     private fun find(ch: Channel) = byNum[ch.number.substringBefore('.')] ?: byName[ch.name.lowercase()]
 

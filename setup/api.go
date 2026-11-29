@@ -82,6 +82,9 @@ func registerAPI(mux *http.ServeMux) {
 		}
 		s := loadSetup()
 		s.XcUser, s.XcPass = "vanilla-tv", pass
+		if k, err := c.apiKey(); err == nil {
+			s.DvrKey = k
+		}
 		if err := saveSetup(s); err != nil {
 			writeErr(w, err)
 			return

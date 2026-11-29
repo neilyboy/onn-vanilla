@@ -143,6 +143,34 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    val recordTo = mutableStateOf("box")
+    val recTick = mutableIntStateOf(0)
+    fun cycleRecordDrive() {
+        val opts = listOf("") + Recorder.drives(this).map { it.path }
+        settings.recordDrive = opts.next(settings.recordDrive)
+        recTick.intValue++
+    }
+
+    fun cycleRecordTo() { recordTo.value = if (recordTo.value == "box") "dispatcharr" else "box"; settings.recordTo = recordTo.value }
+    fun isRecording(ch: Channel, p: Programme) = Recorder.isScheduled(this, ch, p)
+    fun toggleRecord(ch: Channel, p: Programme) {
+        val dvr = config.value?.dvr
+        val now = System.currentTimeMillis()
+        if (recordTo.value == "dispatcharr" && dvr != null && !Recorder.isScheduled(this, ch, p)) {
+            val id = Catchup.channelId(ch) ?: run { Toast.makeText(this, "Dispatcharr doesn't list ${ch.name}", Toast.LENGTH_SHORT).show(); return }
+            lifecycleScope.launch {
+                val r = withContext(Dispatchers.IO) { runCatching { dvr.schedule(id, ch.name, p) } }
+                Toast.makeText(this@MainActivity, if (r.isSuccess) "Dispatcharr will record ${p.title}" else "Couldn't schedule: ${r.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                recTick.intValue++
+            }
+            return
+        }
+        val on = !Recorder.isScheduled(this, ch, p)
+        if (on) Recorder.schedule(this, ch, p) else Recorder.cancel(this, p.start, ch.url)
+        Toast.makeText(this, if (!on) "Recording cancelled" else if (p.start <= now) "Recording ${p.title} on this TV" else "Will record ${p.title} at ${fmtTime(p.start)}", Toast.LENGTH_SHORT).show()
+        recTick.intValue++
+    }
+
     fun toggleResumeLast() { resumeLast.value = !resumeLast.value; settings.resumeLast = resumeLast.value }
 
     fun cycleProfile() { showPicker.value = true }
@@ -174,11 +202,11 @@ class MainActivity : ComponentActivity() {
 
     val resume = mutableStateOf<List<Resume>>(emptyList())
 
-    fun playVod(url: String, title: String, subtitle: String, poster: String, key: String, who: String = profile.value.name) {
+    fun playVod(url: String, title: String, subtitle: String, poster: String, key: String, who: String = profile.value.name, apiKey: String? = null) {
         startActivity(
             Intent(this, VodPlayerActivity::class.java)
                 .putExtra("url", url).putExtra("title", title).putExtra("subtitle", subtitle)
-                .putExtra("poster", poster).putExtra("key", key).putExtra("profile", who)
+                .putExtra("poster", poster).putExtra("key", key).putExtra("profile", who).putExtra("apikey", apiKey)
         )
     }
 
@@ -272,6 +300,8 @@ class MainActivity : ComponentActivity() {
         settings = Settings(this)
         favorites.value = settings.favoritesFor(settings.profile)
         resumeLast.value = settings.resumeLast
+        recordTo.value = settings.recordTo
+        if (Recorder.scheduled(this).isNotEmpty()) RecordService.kick(this)
         reminders.value = settings.reminders
         ticker.intValue = settings.ticker
         val fresh = applyIntent(intent)

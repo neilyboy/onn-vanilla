@@ -567,6 +567,17 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
     fun halfHour() = System.currentTimeMillis().let { it - it % (30 * 60_000L) }
     var windowStart by remember { mutableStateOf(halfHour()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); windowStart = halfHour() } }
+    // Coming back from a channel: the timeline starts at the current half hour and the cursor sits on that channel's current show.
+    val backFocus = remember { FocusRequester() }
+    val backRow = rows.indexOfFirst { it.url == a.lastChannelUrl() }
+    val tick = a.resumeTick.intValue
+    LaunchedEffect(tick) {
+        windowStart = halfHour()
+        if (tick <= 1 || backRow < 0) return@LaunchedEffect
+        gridState.scrollToItem(maxOf(0, backRow - 1))
+        delay(200)
+        runCatching { (if (backRow == 0) nowFocus else backFocus).requestFocus() }
+    }
     val look = a.look.value
     val windowMs = look.guideHours * 3_600_000L
 
@@ -601,7 +612,8 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
             SubChips(listOf<String?>(null) + states, locState, { it ?: "All states" }, accent, downToNow, nowFocus.takeIf { rows.isNotEmpty() }, first = stateFocus) { locState = it }
         }
         // Detail strip for the focused programme
-        Column(Modifier.fillMaxWidth().height(92.dp).padding(horizontal = 48.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().height(if (a.preview.value != null) 120.dp else 92.dp).padding(horizontal = 48.dp, vertical = 10.dp)) {
+        Column(Modifier.weight(1f)) {
             val fp = focusedProg
             if (fp != null) {
                 val p = fp.second
@@ -611,6 +623,17 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
                     color = Palette.sub, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        a.preview.value?.let { pv ->
+            Box(Modifier.padding(start = 16.dp).fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { ctx -> androidx.media3.ui.PlayerView(ctx).apply { useController = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT; player = a.previewPlayer } },
+                    update = { it.player = a.previewPlayer }, modifier = Modifier.fillMaxSize(),
+                )
+                Text("${pv.name} · hold Back", color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+        }
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(start = 48.dp, end = 24.dp).onFocusChanged { gridFocused = it.hasFocus }) {
             val chanW = if (look.guideLogos) 210.dp else 160.dp
@@ -623,7 +646,7 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
                 }
                 LazyColumn(state = gridState, contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(rows, key = { _, ch -> ch.index }) { i, ch ->
-                        GuideRow(a, ch, guide[ch.tvgId], windowStart, windowMs, chanW, dpPerMs, accent, if (i == 0) nowFocus else null) { focusedProg = it }
+                        GuideRow(a, ch, guide[ch.tvgId], windowStart, windowMs, chanW, dpPerMs, accent, if (i == 0) nowFocus else if (i == backRow) backFocus else null) { focusedProg = it }
                     }
                 }
             }

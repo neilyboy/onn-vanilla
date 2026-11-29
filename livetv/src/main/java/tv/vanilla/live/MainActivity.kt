@@ -105,6 +105,11 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val k = event.keyCode
+        // Hold Back while the last channel plays in the corner: go back to it full screen.
+        if (k == android.view.KeyEvent.KEYCODE_BACK && (preview.value != null || longBack)) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 1) { longBack = true; preview.value?.let { play(it) }; return true }
+            if (longBack) { if (event.action == android.view.KeyEvent.ACTION_UP) longBack = false; return true }
+        }
         kickoff.value?.let { (_, ch) ->
             val ok = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER
             if (ok || k == android.view.KeyEvent.KEYCODE_BACK) {
@@ -179,11 +184,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        stopPreview()
         writeGlance()
     }
 
     override fun onResume() {
         super.onResume()
+        resumeTick.intValue++
+        if (fromPlayer && ::settings.isInitialized) { fromPlayer = false; startPreview() }
         if (::settings.isInitialized) recents.value = settings.recentsFor(profile.value.name)
         // Downloads fail while the TV sleeps; coming back with a missing or old guide fetches it again.
         if (resumed && channels.value.isNotEmpty() && (Repo.epg.size < channels.value.size / 10 || Repo.epgAgeMs(this) > 2 * 3_600_000L || Repo.playlistAgeMs(this) > 3_600_000L)) reload()
@@ -383,7 +391,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Bumped each time the app comes back to the front, so the guide jumps to now and to the last channel. */
+    val resumeTick = mutableIntStateOf(0)
+    /** The channel that was just playing, kept running small in the guide until you pick something else. */
+    val preview = mutableStateOf<Channel?>(null)
+    var previewPlayer: androidx.media3.exoplayer.ExoPlayer? = null
+    private var fromPlayer = false
+    private var longBack = false
+    fun lastChannelUrl() = if (::settings.isInitialized) settings.lastChannel else ""
+
+    private fun startPreview() {
+        val ch = channels.value.firstOrNull { it.url == settings.lastChannel } ?: return
+        stopPreview()
+        previewPlayer = androidx.media3.exoplayer.ExoPlayer.Builder(this)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(slowStartHttp())).build().apply {
+                setMediaItem(androidx.media3.common.MediaItem.fromUri(ch.url)); prepare(); playWhenReady = true
+            }
+        preview.value = ch
+    }
+
+    fun stopPreview() { previewPlayer?.release(); previewPlayer = null; preview.value = null }
+
     fun play(ch: Channel, startAt: Long = 0L) {
+        stopPreview()
+        fromPlayer = true
         settings.lastChannel = ch.url
         settings.pushRecent(profile.value.name, ch.name)
         startActivity(

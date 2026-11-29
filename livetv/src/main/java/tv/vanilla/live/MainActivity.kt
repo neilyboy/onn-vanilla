@@ -281,6 +281,7 @@ class MainActivity : ComponentActivity() {
             while (true) {
                 config.value?.let { c -> games.value = withContext(Dispatchers.IO) { fetchGames(c.leagues) }; Repo.games = games.value }
                 writeGlance()
+                config.value?.xc?.let { x -> withContext(Dispatchers.IO) { runCatching { Catchup.load(x) } } }
                 checkKickoff()
                 checkShowReminder()
                 delay(30_000)
@@ -447,6 +448,12 @@ class MainActivity : ComponentActivity() {
         val ch = channels.value.firstOrNull { it.url == url } ?: return
         showRemind.value = title to ch
         window.decorView.postDelayed({ if (showRemind.value?.second == ch) showRemind.value = null }, 60_000)
+    }
+
+    /** Past or current show from the start, from Dispatcharr's archive. */
+    fun playCatchup(ch: Channel, p: Programme) {
+        val url = Catchup.url(ch, p) ?: return play(ch)
+        playVod(url, p.title, "${ch.name}  ·  ${fmtTime(p.start)}", ch.logo, "catchup:${ch.url}")
     }
 
     fun play(ch: Channel, startAt: Long = 0L) {

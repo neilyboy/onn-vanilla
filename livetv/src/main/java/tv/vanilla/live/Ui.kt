@@ -59,6 +59,7 @@ import androidx.tv.material3.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDateTime
@@ -538,13 +539,23 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
     val nationals = remember(chans) { chans.filter { it.group.startsWith(LOCALS_PREFIX) } }
     val networks = remember(nationals) { nationals.mapNotNull { localNetwork(it.name) }.distinct().sortedBy { LOCAL_NETWORKS.indexOf(it) } }
     val states = remember(nationals) { nationals.map { it.group.removePrefix(LOCALS_PREFIX) }.distinct().sorted() }
-    val rows = remember(chans, selected, favs, locNet, locState) {
+    var letter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selected) { letter = null }
+    val groupRows = remember(chans, selected, favs, locNet, locState) {
         when (selected) {
             "★ Favorites" -> chans.filter { it.name in favs }
             LOCALS_NATIONAL -> nationals.filter { (locNet == null || localNetwork(it.name) == locNet) && (locState == null || it.group.removePrefix(LOCALS_PREFIX) == locState) }
             else -> chans.filter { it.group == selected }
         }
     }
+    // Big groups (24/7 and the like) get an A–Z row; the letter skips prefixes such as "24/7".
+    val letters = remember(groupRows, selected) {
+        if (selected == LOCALS_NATIONAL || groupRows.size < 60) emptyList() else groupRows.map { titleLetter(it.name) }.distinct().sorted()
+    }
+    val rows = remember(groupRows, letter) {
+        if (letter == null) groupRows else groupRows.filter { titleLetter(it.name) == letter }.sortedBy { titleKey(it.name) }
+    }
+    val azFocus = remember { FocusRequester() }
     // Highlighting a group chip loads its channels after a short pause, without pressing OK.
     var hovered by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(hovered) { val h = hovered ?: return@LaunchedEffect; delay(400); group = h }
@@ -567,14 +578,18 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
         onDispose { if (a.tabBack === h) a.tabBack = null }
     }
     fun halfHour() = System.currentTimeMillis().let { it - it % (30 * 60_000L) }
-    var windowStart by remember { mutableStateOf(halfHour()) }
-    LaunchedEffect(Unit) { while (true) { delay(30_000); windowStart = halfHour() } }
+    var nowStart by remember { mutableStateOf(halfHour()) }
+    // Left from the first show / Right from the last moves the timeline by half an hour (back up to a week for catch-up).
+    var offset by remember { mutableStateOf(0L) }
+    val windowStart = nowStart + offset
+    val shift: (Int) -> Unit = { d -> offset = (offset + d * 30 * 60_000L).coerceIn(-7 * 86_400_000L, 12 * 3_600_000L) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); nowStart = halfHour() } }
     // Coming back from a channel: the timeline starts at the current half hour and the cursor sits on that channel's current show.
     val backFocus = remember { FocusRequester() }
     val backRow = rows.indexOfFirst { it.url == a.lastChannelUrl() }
     val tick = a.resumeTick.intValue
     LaunchedEffect(tick) {
-        windowStart = halfHour()
+        nowStart = halfHour(); offset = 0L
         if (tick <= 1 || backRow < 0) return@LaunchedEffect
         gridState.scrollToItem(maxOf(0, backRow - 1))
         delay(200)
@@ -584,7 +599,7 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
     val windowMs = look.guideHours * 3_600_000L
 
     Column(Modifier.fillMaxSize()) {
-        LazyRow(modifier = if (selected == LOCALS_NATIONAL) Modifier else downToNow, contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(modifier = if (selected == LOCALS_NATIONAL || letters.isNotEmpty()) Modifier else downToNow, contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (chans.size >= 2) item("mv") {
                 Surface(
                     onClick = { a.mvPicker.value = true },
@@ -598,7 +613,7 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
                 Surface(
                     onClick = { group = g },
                     modifier = (if (sel) Modifier.focusRequester(chipFocus) else Modifier).onFocusChanged { if (it.isFocused) hovered = g }
-                        .focusProperties { if (selected == LOCALS_NATIONAL) down = netFocus else if (rows.isNotEmpty()) down = nowFocus },
+                        .focusProperties { if (selected == LOCALS_NATIONAL) down = netFocus else if (letters.isNotEmpty()) down = azFocus else if (rows.isNotEmpty()) down = nowFocus },
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = if (sel) accent.copy(alpha = 0.85f) else Palette.card,
@@ -609,6 +624,7 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
                 ) { Text(g, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 1) }
             }
         }
+        if (letters.isNotEmpty()) SubChips(listOf<String?>(null) + letters, letter, { it ?: "All" }, accent, downToNow, nowFocus.takeIf { rows.isNotEmpty() }, first = azFocus) { letter = it }
         if (selected == LOCALS_NATIONAL) {
             SubChips(listOf<String?>(null) + networks, locNet, { it ?: "All networks" }, accent, Modifier, down = stateFocus, first = netFocus) { locNet = it }
             SubChips(listOf<String?>(null) + states, locState, { it ?: "All states" }, accent, downToNow, nowFocus.takeIf { rows.isNotEmpty() }, first = stateFocus) { locState = it }
@@ -648,15 +664,20 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
                 }
                 LazyColumn(state = gridState, contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(rows, key = { _, ch -> ch.index }) { i, ch ->
-                        GuideRow(a, ch, guide[ch.tvgId], windowStart, windowMs, chanW, dpPerMs, accent, if (i == 0) nowFocus else if (i == backRow) backFocus else null) { focusedProg = it }
+                        GuideRow(a, ch, guide[ch.tvgId], windowStart, windowMs, chanW, dpPerMs, accent, if (i == 0) nowFocus else if (i == backRow) backFocus else null, shift) { focusedProg = it }
                     }
                 }
             }
             val nowX = chanW + 8.dp + dpPerMs * (System.currentTimeMillis() - windowStart).toFloat()
-            Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(accent.copy(alpha = 0.8f)))
+            if (System.currentTimeMillis() in windowStart..(windowStart + windowMs)) Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(accent.copy(alpha = 0.8f)))
         }
     }
 }
+
+private val TITLE_PREFIX = Regex("""^(24/7|24-7|247)[\s:|\-–—]*""", RegexOption.IGNORE_CASE)
+private fun titleKey(name: String) = name.replace(TITLE_PREFIX, "").trimStart { !it.isLetterOrDigit() }.removePrefix("The ").removePrefix("the ")
+/** A–Z chip for a channel name; digits and symbols go under #. */
+fun titleLetter(name: String): String = titleKey(name).firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' }?.toString() ?: "#"
 
 const val LOCALS_PREFIX = "Locals — "
 const val LOCALS_NATIONAL = "Locals National"
@@ -688,8 +709,21 @@ private fun <T> SubChips(values: List<T>, current: T, label: (T) -> String, acce
 @Composable
 private fun GuideRow(
     a: MainActivity, ch: Channel, progs: List<Programme>?, windowStart: Long, windowMs: Long,
-    chanW: Dp, dpPerMs: Dp, accent: Color, nowFocus: FocusRequester? = null, onFocus: (Pair<Channel, Programme?>) -> Unit,
+    chanW: Dp, dpPerMs: Dp, accent: Color, nowFocus: FocusRequester? = null, shift: (Int) -> Unit = {}, onFocus: (Pair<Channel, Programme?>) -> Unit,
 ) {
+    // After the timeline moves, keep the cursor in this row on the show at the edge.
+    val scope = rememberCoroutineScope()
+    val firstReq = remember { FocusRequester() }
+    val lastReq = remember { FocusRequester() }
+    fun move(d: Int, req: FocusRequester) { shift(d); scope.launch { delay(60); runCatching { req.requestFocus() } } }
+    fun edge(first: Boolean, last: Boolean) = (if (first) Modifier.focusRequester(firstReq) else Modifier)
+        .then(if (last) Modifier.focusRequester(lastReq) else Modifier)
+        .onPreviewKeyEvent { ev ->
+            if (ev.type != KeyEventType.KeyDown) false
+            else if (first && ev.key == Key.DirectionLeft) { move(-1, firstReq); true }
+            else if (last && ev.key == Key.DirectionRight) { move(1, lastReq); true }
+            else false
+        }
     val nowMod = if (nowFocus != null) Modifier.focusRequester(nowFocus) else Modifier
     val end = windowStart + windowMs
     val visible = progs.orEmpty().filter { it.stop > windowStart && it.start < end }
@@ -704,23 +738,26 @@ private fun GuideRow(
         }
         Spacer(Modifier.width(8.dp))
         if (visible.isEmpty()) {
-            GuideCell(ch.name, "", dpPerMs * windowMs.toFloat(), false, accent, { a.play(ch) }, { a.cellMenu.value = ch to null }, nowMod) { onFocus(ch to null) }
+            GuideCell(ch.name, "", dpPerMs * windowMs.toFloat(), false, accent, { a.play(ch) }, { a.cellMenu.value = ch to null }, nowMod.then(edge(true, true))) { onFocus(ch to null) }
         } else {
             var cursor = windowStart
             val nowMs = System.currentTimeMillis()
             val target = visible.firstOrNull { it.start <= nowMs && it.stop > nowMs } ?: visible.first()
-            visible.forEach { p ->
+            visible.forEachIndexed { vi, p -> key(p.start) {
                 val s = maxOf(p.start, windowStart)
                 if (s > cursor) Spacer(Modifier.width(dpPerMs * (s - cursor).toFloat()))
                 val e = minOf(p.stop, end)
                 val now = System.currentTimeMillis()
+                val past = p.stop <= now
+                val archived = Catchup.has(ch, p, now)
                 GuideCell(
-                    p.title, "${fmtTime(p.start)}", dpPerMs * (e - s).toFloat() - 4.dp, p.start <= now && p.stop > now, accent,
-                    { a.play(ch) }, { a.cellMenu.value = ch to p }, if (p === target) nowMod else Modifier,
+                    p.title, (if (archived) "↺ " else "") + fmtTime(p.start), dpPerMs * (e - s).toFloat() - 4.dp, p.start <= now && p.stop > now, accent,
+                    { if (past && archived) a.playCatchup(ch, p) else a.play(ch) }, { a.cellMenu.value = ch to p },
+                    (if (p === target) nowMod else Modifier).then(edge(vi == 0, vi == visible.lastIndex)),
                 ) { onFocus(ch to p) }
                 Spacer(Modifier.width(4.dp))
                 cursor = e
-            }
+            } }
         }
     }
 }
@@ -817,7 +854,10 @@ private fun CellMenu(a: MainActivity, ch: Channel, p: Programme?, accent: Color)
     val now = System.currentTimeMillis()
     val future = p != null && p.start > now
     val items = buildList<Pair<String, () -> Unit>> {
-        add((if (future) "Watch ${ch.name} now" else "Watch") to { close(); a.play(ch) })
+        val archived = p != null && Catchup.has(ch, p, now)
+        if (p != null && p.stop <= now) { if (archived) add("Watch (catch-up)" to { close(); a.playCatchup(ch, p) }); add("Watch ${ch.name} live" to { close(); a.play(ch) }) }
+        else add((if (future) "Watch ${ch.name} now" else "Watch live") to { close(); a.play(ch) })
+        if (p != null && archived && p.stop > now) add("Play from start" to { close(); a.playCatchup(ch, p) })
         if (future && p != null) add((if (a.hasShowReminder(ch, p)) "Cancel reminder" else "Remind me at ${fmtTime(p.start)}") to { close(); a.toggleShowReminder(ch, p) })
         add((if (ch.name in a.favorites.value) "Remove from favorites" else "Add to favorites") to { close(); a.toggleFavorite(ch) })
     }

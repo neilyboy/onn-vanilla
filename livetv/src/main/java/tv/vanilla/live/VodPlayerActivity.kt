@@ -65,7 +65,7 @@ class VodPlayerActivity : ComponentActivity() {
     }
 
     private fun save() {
-        if (!::player.isInitialized || player.duration <= 0) return
+        if (!::player.isInitialized || player.duration <= 0 || key.startsWith("catchup:")) return
         ResumeStore.save(
             this, profile,
             Resume(key, title, subtitle, intent.getStringExtra("poster") ?: "", intent.getStringExtra("url") ?: "", player.currentPosition, player.duration, System.currentTimeMillis()),

@@ -1,0 +1,72 @@
+package tv.vanilla.live
+
+import android.util.JsonReader
+import android.util.JsonToken
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+/** Dispatcharr catch-up: which channels keep an archive, and the timeshift URL for a past show. */
+object Catchup {
+    data class Entry(val id: Int, val days: Int)
+    @Volatile private var byNum: Map<String, Entry> = emptyMap()
+    @Volatile private var byName: Map<String, Entry> = emptyMap()
+    @Volatile private var xc: Xc? = null
+    private var loadedAt = 0L
+    private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm").withZone(ZoneOffset.UTC)
+
+    /** Blocking; refreshes at most every 6 hours. */
+    fun load(x: Xc) {
+        if (x == xc && System.currentTimeMillis() - loadedAt < 6 * 3_600_000L) return
+        val conn = URL(x.api("get_live_streams")).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000; conn.readTimeout = 90_000
+        val num = HashMap<String, Entry>(); val name = HashMap<String, Entry>()
+        conn.inputStream.use { ins ->
+            JsonReader(ins.bufferedReader()).use { r ->
+                r.beginArray()
+                while (r.hasNext()) {
+                    var n = ""; var nm = ""; var id = 0; var arch = 0; var days = 0
+                    r.beginObject()
+                    while (r.hasNext()) when (r.nextName()) {
+                        "num" -> n = str(r)
+                        "name" -> nm = str(r)
+                        "stream_id" -> id = str(r).toIntOrNull() ?: 0
+                        "tv_archive" -> arch = str(r).toIntOrNull() ?: 0
+                        "tv_archive_duration" -> days = str(r).toIntOrNull() ?: 0
+                        else -> r.skipValue()
+                    }
+                    r.endObject()
+                    if (arch == 1 && id > 0) { val e = Entry(id, days.coerceAtLeast(1)); num[n.substringBefore('.')] = e; name[nm.lowercase()] = e }
+                }
+                r.endArray()
+            }
+        }
+        byNum = num; byName = name; xc = x; loadedAt = System.currentTimeMillis()
+    }
+
+    private fun str(r: JsonReader): String = when (r.peek()) {
+        JsonToken.NULL -> { r.nextNull(); "" }
+        JsonToken.BOOLEAN -> if (r.nextBoolean()) "1" else "0"
+        JsonToken.BEGIN_ARRAY, JsonToken.BEGIN_OBJECT -> { r.skipValue(); "" }
+        else -> r.nextString()
+    }
+
+    private fun find(ch: Channel) = byNum[ch.number.substringBefore('.')] ?: byName[ch.name.lowercase()]
+
+    /** The show has started and is still inside the channel's archive window. */
+    fun has(ch: Channel, p: Programme, now: Long = System.currentTimeMillis()): Boolean {
+        val e = find(ch) ?: return false
+        return p.start < now && p.start > now - e.days * 86_400_000L
+    }
+
+    fun url(ch: Channel, p: Programme): String? {
+        val x = xc ?: return null
+        val e = find(ch) ?: return null
+        fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        val minutes = ((p.stop - p.start) / 60_000).coerceAtLeast(1)
+        return "${x.base}/timeshift/${enc(x.user)}/${enc(x.pass)}/$minutes/${fmt.format(Instant.ofEpochMilli(p.start))}/${e.id}.ts"
+    }
+}

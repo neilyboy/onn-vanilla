@@ -270,7 +270,7 @@ private fun Background(cfg: LauncherConfig, theme: VanillaTheme, walls: List<Str
         }
         val ctx = LocalContext.current
         Crossfade(targetState = walls[index % walls.size], animationSpec = tween(1500), label = "wall") { url ->
-            val zoom = if (cfg.kenBurns) {
+            val zoom = if (cfg.kenBurns && Onscreen.on.value) {
                 val t = rememberInfiniteTransition(label = "kb")
                 t.animateFloat(
                     1f, 1.06f,

@@ -297,7 +297,7 @@ fun Dock(
 /** Background touches per theme: soft colour blobs (glass), drifting light (aurora), a HUD grid (neon). */
 @Composable
 fun ThemeDecor(theme: VanillaTheme) {
-    val drift = if (theme.animated) {
+    val drift = if (theme.animated && Onscreen.on.value) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "aurora")
         t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(24_000, easing = androidx.compose.animation.core.LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "d").value
     } else 0f

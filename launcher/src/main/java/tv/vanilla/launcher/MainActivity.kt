@@ -280,7 +280,13 @@ class MainActivity : ComponentActivity() {
     // Handled here rather than in Compose: while idle no tile is focused, so Compose never sees the key.
     override fun onStart() {
         super.onStart()
+        Onscreen.on.value = true
         iconOverride.value = getSharedPreferences("home", MODE_PRIVATE).getString("icon_style", null)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Onscreen.on.value = false
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -465,3 +471,6 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
+
+/** Home is on screen; looping animations stop while another app is in front so they don't eat the CPU. */
+object Onscreen { val on = mutableStateOf(true) }

@@ -101,11 +101,17 @@ class PlayerActivity : ComponentActivity() {
         window.decorView.postDelayed({ if (showRemind.value?.second == i) showRemind.value = null }, 60_000)
     }
     private val playedOnce = mutableStateOf(false)
+    private val bufferingShown = mutableStateOf(false)
+    private val showBuffering = Runnable { bufferingShown.value = buffering.value }
     // A live stream that sits buffering usually means the provider feed stalled; reconnecting lets Dispatcharr fail over.
-    private val stallCheck = Runnable {
-        if (!buffering.value) return@Runnable
-        if (retries++ < 3) { error.value = "Reconnecting…"; tune(index.intValue, keepPrevious = true) }
-        else error.value = "This channel isn't responding. Try another."
+    private val stallCheck = Runnable { if (buffering.value) reconnect() }
+    private val retune = Runnable { tune(index.intValue, keepPrevious = true) }
+    // Live TV never gives up on its own: back off to one try every 15 s until the feed returns or you change channel.
+    private fun reconnect() {
+        window.decorView.removeCallbacks(retune)
+        error.value = if (retries < 6) "Reconnecting…" else "Channel not responding · still trying"
+        window.decorView.postDelayed(retune, longArrayOf(1_000, 3_000, 8_000).getOrElse(retries) { 15_000 })
+        retries++
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,16 +135,16 @@ class PlayerActivity : ComponentActivity() {
     private val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering.value = state == Player.STATE_BUFFERING
+                window.decorView.removeCallbacks(showBuffering)
+                if (state == Player.STATE_BUFFERING) window.decorView.postDelayed(showBuffering, 800) else bufferingShown.value = false
                 window.decorView.removeCallbacks(stallCheck)
-                if (state == Player.STATE_BUFFERING) window.decorView.postDelayed(stallCheck, if (playedOnce.value) 15_000 else 30_000)
+        window.decorView.removeCallbacks(retune)
+                if (state == Player.STATE_BUFFERING) window.decorView.postDelayed(stallCheck, if (playedOnce.value) 10_000 else 30_000)
                 if (state == Player.STATE_READY) { retries = 0; error.value = null; playedOnce.value = true }
+                // A live feed only "ends" when Dispatcharr or the provider drops the connection.
+                if (state == Player.STATE_ENDED) reconnect()
             }
-            override fun onPlayerError(e: PlaybackException) {
-                if (retries++ < 3) {
-                    window.decorView.postDelayed({ tune(index.intValue, keepPrevious = true) }, 2_000)
-                    error.value = "Reconnecting…"
-                } else error.value = "Stream unavailable (${e.errorCodeName})"
-            }
+            override fun onPlayerError(e: PlaybackException) = reconnect()
     }
 
     private fun tune(i: Int, keepPrevious: Boolean = false) {
@@ -151,7 +157,7 @@ class PlayerActivity : ComponentActivity() {
             while (isAdultGroup(list[target].group) && n++ < list.size) target = wrap(target + dir)
         }
         if (!keepPrevious && target != index.intValue && index.intValue >= 0) { previousIndex = index.intValue; Shared.prevUrl = list[previousIndex].url }
-        if (!keepPrevious) { retries = 0; playedOnce.value = false }
+        if (!keepPrevious) { retries = 0; playedOnce.value = false; window.decorView.removeCallbacks(retune) }
         index.intValue = target
         error.value = null
         Settings(this).apply {
@@ -212,6 +218,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        window.decorView.removeCallbacks(watchdog)
         Shared.inPlayer = false
         // Back to the guide keeps the stream for its corner window; anything else pauses it.
         if (::player.isInitialized) { if (isFinishing) window.decorView.postDelayed({ Shared.stopIfUnused() }, 1_500) else player.pause() }
@@ -226,6 +233,24 @@ class PlayerActivity : ComponentActivity() {
             tune(index.intValue, keepPrevious = true)
         }
         started = true
+        window.decorView.removeCallbacks(watchdog)
+        window.decorView.postDelayed(watchdog, 3_000)
+    }
+
+    // Catches feeds that died while the player flips between buffering and ready: no new data for 12 s means reconnect.
+    private var lastData = -1L
+    private var stuckSince = 0L
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val data = player.contentBufferedPosition
+            if (player.playWhenReady && data == lastData && player.playbackState != Player.STATE_IDLE) {
+                if (stuckSince == 0L) stuckSince = now
+                else if (now - stuckSince > 12_000) { stuckSince = 0L; reconnect() }
+            } else stuckSince = 0L
+            lastData = data
+            window.decorView.postDelayed(this, 3_000)
+        }
     }
 
     override fun onDestroy() {
@@ -257,7 +282,7 @@ class PlayerActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxSize(),
             )
 
-            if (buffering.value || error.value != null) {
+            if ((bufferingShown.value || !playedOnce.value && buffering.value) || error.value != null) {
                 Text(
                     error.value ?: if (playedOnce.value) "Buffering…" else "Tuning…", color = Color.White, fontSize = 20.sp,
                     modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(horizontal = 22.dp, vertical = 12.dp),

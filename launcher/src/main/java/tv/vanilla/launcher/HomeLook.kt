@@ -17,10 +17,31 @@ data class HomeLook(
     val iconSize: String = "s",
     val gameDay: Boolean = true,
     val timeOfDay: Boolean = false,
+    val cards: String = "theme",
+    val corners: String = "theme",
+    val spacing: String = "normal",
+    val titles: Boolean = true,
 ) {
     fun save(p: SharedPreferences) = p.edit()
         .putString("theme", theme).putString("accent", accent).putString("preset", preset)
-        .putString("icon_size", iconSize).putBoolean("game_day", gameDay).putBoolean("tod", timeOfDay).apply()
+        .putString("icon_size", iconSize).putBoolean("game_day", gameDay).putBoolean("tod", timeOfDay)
+        .putString("cards", cards).putString("corners", corners).putString("spacing", spacing).putBoolean("titles", titles).apply()
+
+    val gapDp get() = when (spacing) { "tight" -> 8; "airy" -> 20; else -> 14 }
+
+    /** Widget card look on top of the theme. */
+    fun style(t: VanillaTheme): VanillaTheme {
+        val bg = t.background.getOrElse(1) { t.background.first() }
+        val s = when (cards) {
+            "solid" -> t.copy(panel = bg.copy(alpha = 0.94f), edge = Color.Transparent)
+            "glass" -> t.copy(panel = Color(0x26FFFFFF), edge = Color(0x40FFFFFF))
+            "dark" -> t.copy(panel = Color(0xB3000000), edge = Color(0x1FFFFFFF))
+            "outline" -> t.copy(panel = Color(0x14000000), edge = t.text.copy(alpha = 0.35f))
+            "bare" -> t.copy(panel = Color.Transparent, edge = Color.Transparent)
+            else -> t
+        }
+        return when (corners) { "square" -> s.copy(radius = 4); "soft" -> s.copy(radius = 14); "round" -> s.copy(radius = 28); else -> s }
+    }
 
     val iconDp get() = when (iconSize) { "l" -> 96; "m" -> 72; else -> 56 }
 
@@ -28,11 +49,16 @@ data class HomeLook(
         fun load(p: SharedPreferences) = HomeLook(
             p.getString("theme", null), p.getString("accent", null), p.getString("preset", null),
             p.getString("icon_size", "s") ?: "s", p.getBoolean("game_day", true), p.getBoolean("tod", false),
+            p.getString("cards", "theme") ?: "theme", p.getString("corners", "theme") ?: "theme", p.getString("spacing", "normal") ?: "normal", p.getBoolean("titles", true),
         )
     }
 }
 
 val ICON_SIZES = linkedMapOf("s" to "Small", "m" to "Medium", "l" to "Large")
+val CARD_STYLES = linkedMapOf("theme" to "Theme", "solid" to "Solid", "glass" to "Frosted glass", "dark" to "Dark", "outline" to "Outline", "bare" to "No cards")
+val CORNERS = linkedMapOf("theme" to "Theme", "square" to "Square", "soft" to "Soft", "round" to "Round")
+val SPACINGS = linkedMapOf("tight" to "Tight", "normal" to "Normal", "airy" to "Airy")
+fun <K> LinkedHashMap<K, String>.after(k: K): K = keys.toList().let { it[(it.indexOf(k) + 1) % it.size] }
 
 /** Average colour of an image, from a tiny decode. */
 fun averageColor(ctx: Context, url: String): Color? = runCatching {

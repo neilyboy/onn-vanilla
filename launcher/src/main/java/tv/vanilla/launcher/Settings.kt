@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -37,16 +38,16 @@ fun HomeSettings(a: MainActivity, onEditLayout: () -> Unit, onAdvanced: () -> Un
     LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val theme = a.theme
-        Row(Modifier.fillMaxSize()) {
-            Column(Modifier.width(280.dp).fillMaxHeight().background(PANEL).padding(horizontal = 22.dp, vertical = 40.dp)) {
-                Text("Settings", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 24.dp))
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End) {
+            Column(Modifier.width(184.dp).fillMaxHeight().background(PANEL).padding(horizontal = 12.dp, vertical = 28.dp)) {
+                Text("Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp, bottom = 14.dp))
                 SECTIONS.entries.forEachIndexed { i, (id, label) ->
                     NavRow(label, section == id, theme, if (i == 0) Modifier.focusRequester(first) else Modifier) { section = id }
                 }
             }
             LazyColumn(
-                Modifier.width(720.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xE60B0D12), Color(0xB30B0D12)))),
-                contentPadding = PaddingValues(horizontal = 44.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.width(440.dp).fillMaxHeight().background(Color(0xE60B0D12)),
+                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 when (section) {
                     "look" -> lookSection(a, theme)
@@ -61,9 +62,9 @@ fun HomeSettings(a: MainActivity, onEditLayout: () -> Unit, onAdvanced: () -> Un
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.heading(text: String, sub: String = "") = item {
-    Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-        Text(text, color = Color.White, fontSize = 22.sp)
-        if (sub.isNotBlank()) Text(sub, color = Color(0x99FFFFFF), fontSize = 13.sp)
+    Column(Modifier.padding(top = 10.dp, bottom = 2.dp)) {
+        Text(text.uppercase(), color = Color(0xB3FFFFFF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        if (sub.isNotBlank()) Text(sub, color = Color(0x80FFFFFF), fontSize = 11.sp)
     }
 }
 
@@ -72,13 +73,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lookSection(a: MainAc
     val current = look.theme ?: a.config.value?.themeName ?: "glass"
     heading("Theme", "Changes show behind this menu as you move.")
     item {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             themes.forEach { (name, t) -> ThemeCard(t, name == current) { a.setLook(look.copy(theme = name)) } }
         }
     }
     heading("Accent color")
     item {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(vertical = 4.dp)) {
             ACCENTS.forEach { hex ->
                 val c = if (hex.isBlank()) (themes[current] ?: theme).accent else Color(android.graphics.Color.parseColor(hex))
                 Surface(
@@ -90,14 +91,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lookSection(a: MainAc
                         focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape),
                     ),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1.2f),
-                    modifier = Modifier.size(38.dp),
-                ) { if (hex.isBlank()) Text("A", color = Color.Black, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center)) }
+                    modifier = Modifier.size(26.dp),
+                ) { if (hex.isBlank()) Text("A", color = Color.Black, fontSize = 11.sp, modifier = Modifier.align(Alignment.Center)) }
             }
         }
     }
     heading("App icons")
     item { SetRow("Icon size", ICON_SIZES[look.iconSize] ?: "Small", theme) { a.setLook(look.copy(iconSize = ICON_SIZES.keys.toList().let { it[(it.indexOf(look.iconSize) + 1) % it.size] })) } }
     item { SetRow("Icon style", ICON_STYLES[a.iconStyle] ?: "Original", theme) { a.cycleIconStyle() } }
+    heading("Widgets", "How widget cards look on Home.")
+    item { SetRow("Card style", CARD_STYLES[look.cards] ?: "Theme", theme) { a.setLook(look.copy(cards = CARD_STYLES.after(look.cards))) } }
+    item { SetRow("Corners", CORNERS[look.corners] ?: "Theme", theme) { a.setLook(look.copy(corners = CORNERS.after(look.corners))) } }
+    item { SetRow("Spacing", SPACINGS[look.spacing] ?: "Normal", theme) { a.setLook(look.copy(spacing = SPACINGS.after(look.spacing))) } }
+    item { SetRow("Widget titles", if (look.titles) "Shown" else "Hidden", theme) { a.setLook(look.copy(titles = !look.titles)) } }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.layoutSection(a: MainActivity, theme: VanillaTheme, onEditLayout: () -> Unit) {
@@ -191,14 +197,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.systemSection(a: Main
 private fun NavRow(label: String, selected: Boolean, theme: VanillaTheme, modifier: Modifier, onFocus: () -> Unit) {
     Surface(
         onClick = onFocus,
-        modifier = modifier.fillMaxWidth().padding(vertical = 3.dp).onFocusChanged { if (it.isFocused) onFocus() },
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp).onFocusChanged { if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) Color(0x26FFFFFF) else Color.Transparent, focusedContainerColor = Color.White,
             contentColor = Color(0xCCFFFFFF), focusedContentColor = Color(0xFF111111),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-    ) { Text(label, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
+    ) { Text(label, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
 }
 
 @Composable
@@ -206,16 +212,16 @@ private fun SetRow(label: String, value: String, theme: VanillaTheme, onClick: (
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color(0x14FFFFFF), focusedContainerColor = Color.White,
             contentColor = Color.White, focusedContentColor = Color(0xFF111111),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
     ) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            Text(value, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).widthIn(max = 380.dp), maxLines = 1)
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(value, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp).widthIn(max = 230.dp).alpha(0.75f), maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
     }
 }
@@ -225,7 +231,7 @@ private fun ThemeCard(t: VanillaTheme, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(196.dp, 118.dp),
+        modifier = Modifier.size(122.dp, 72.dp),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
         border = ClickableSurfaceDefaults.border(
@@ -235,11 +241,11 @@ private fun ThemeCard(t: VanillaTheme, selected: Boolean, onClick: () -> Unit) {
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(t.background))) {
-            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(3) { i -> Box(Modifier.size(if (i == 0) 64.dp else 40.dp, 40.dp).clip(themeShape(t.copy(radius = 8))).background(t.panel)) }
+            Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(3) { i -> Box(Modifier.size(if (i == 0) 40.dp else 24.dp, 24.dp).clip(themeShape(t.copy(radius = 5))).background(t.panel)) }
             }
-            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(14.dp).clip(CircleShape).background(t.accent))
-            Text(t.label, color = t.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(10.dp).clip(CircleShape).background(t.accent))
+            Text(t.label, color = t.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
         }
     }
 }

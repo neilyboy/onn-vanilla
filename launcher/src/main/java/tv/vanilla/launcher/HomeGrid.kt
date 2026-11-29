@@ -109,7 +109,7 @@ fun WidgetFrame(
         glow = ClickableSurfaceDefaults.glow(focusedGlow = if (theme.glow.alpha > 0f && editing == 0) Glow(theme.glow, 16.dp) else Glow.None),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (a.look.value.titles || editing > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     widgetName(id).uppercase(), color = if (theme.style == "neon") theme.accent else theme.subText, fontSize = 11.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, fontFamily = if (theme.style == "neon") FontFamily.Monospace else FontFamily.Default,
@@ -137,7 +137,7 @@ fun WidgetGrid(
     modifier: Modifier, onZoom: (String) -> Unit, onMenu: (String) -> Unit,
 ) {
     BoxWithConstraints(modifier) {
-        val gap = 14.dp
+        val gap = a.look.value.gapDp.dp
         val cw = (maxWidth - gap * (COLS - 1)) / COLS
         val ch = (maxHeight - gap * (ROWS - 1)) / ROWS
         if (edit != null) for (x in 0 until COLS) for (y in 0 until ROWS) {

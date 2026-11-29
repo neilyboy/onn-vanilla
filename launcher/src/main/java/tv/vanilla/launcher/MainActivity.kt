@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
 
     private val homePrefs get() = getSharedPreferences("home", MODE_PRIVATE)
 
-    val theme get() = config.value.let { c -> themeFor(look.value.theme ?: c?.themeName ?: "glass", look.value.accent ?: c?.accent ?: "", wallColor.value) }
+    val theme get() = config.value.let { c -> look.value.style(themeFor(look.value.theme ?: c?.themeName ?: "glass", look.value.accent ?: c?.accent ?: "", wallColor.value)) }
     val preset get() = look.value.preset ?: if (config.value?.layout.let { it == null || it == "minimal" }) "minimal" else "grid"
 
     /** The layout in use: this part of the day's (when time-of-day layouts are on), the one edited on the TV, or the setup app's. */

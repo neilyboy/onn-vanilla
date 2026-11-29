@@ -1164,6 +1164,9 @@ private fun ColorPicker(title: String, opts: List<Triple<String, String, Brush>>
     var had by remember { mutableStateOf(false) }
     val start = opts.indexOfFirst { it.first == current }.coerceAtLeast(0)
     LaunchedEffect(Unit) { delay(60); runCatching { req.requestFocus() } }
+    // Previewing restyles the whole app, so wait until the cursor settles; scrolling through swatches stays quick.
+    var hover by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(hover) { hover?.let { delay(220); onFocus(it) } }
     Column(
         Modifier.width(380.dp).clip(RoundedCornerShape(16.dp)).background(Palette.card.copy(alpha = 0.97f))
             .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp)).padding(16.dp)
@@ -1176,9 +1179,9 @@ private fun ColorPicker(title: String, opts: List<Triple<String, String, Brush>>
             items(opts.size) { i ->
                 val (k, n, b) = opts[i]
                 Surface(
-                    onClick = done,
+                    onClick = { onFocus(k); done() },
                     modifier = (if (i == start) Modifier.focusRequester(req) else Modifier).size(52.dp)
-                        .onFocusChanged { if (it.isFocused) { name = n; onFocus(k) } },
+                        .onFocusChanged { if (it.isFocused) { name = n; hover = k } },
                     shape = ClickableSurfaceDefaults.shape(CircleShape),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
                     border = ClickableSurfaceDefaults.border(

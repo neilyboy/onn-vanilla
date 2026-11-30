@@ -57,6 +57,10 @@ class HomeButtonService : AccessibilityService() {
         private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("home", android.content.Context.MODE_PRIVATE)
 
         /** True when the user handed the Home button back to the device's own home screen. */
+        /** Also matches the short "pkg/.Class" form, which otherwise keeps the service on during heal's off/on flip. */
+        private fun isSelf(entry: String, id: String) =
+            android.content.ComponentName.unflattenFromString(entry) == android.content.ComponentName.unflattenFromString(id)
+
         fun released(ctx: android.content.Context) = prefs(ctx).getBoolean("home_released", false)
 
         fun setReleased(ctx: android.content.Context, on: Boolean) {
@@ -66,7 +70,7 @@ class HomeButtonService : AccessibilityService() {
             val id = "${ctx.packageName}/${HomeButtonService::class.java.name}"
             val r = ctx.contentResolver
             val others = (android.provider.Settings.Secure.getString(r, "enabled_accessibility_services") ?: "")
-                .split(':').filter { it.isNotBlank() && it != "null" && it != id }
+                .split(':').filter { it.isNotBlank() && it != "null" && !isSelf(it, id) }
             runCatching { android.provider.Settings.Secure.putString(r, "enabled_accessibility_services", others.joinToString(":").ifEmpty { null }) }
         }
 
@@ -94,7 +98,7 @@ class HomeButtonService : AccessibilityService() {
             val id = "${ctx.packageName}/${HomeButtonService::class.java.name}"
             val r = ctx.contentResolver
             val others = (android.provider.Settings.Secure.getString(r, "enabled_accessibility_services") ?: "")
-                .split(':').filter { it.isNotBlank() && it != "null" && it != id }
+                .split(':').filter { it.isNotBlank() && it != "null" && !isSelf(it, id) }
             // Off, then on a second later: Android doesn't rebind a service marked crashed (e.g. after an update) if the setting flips back instantly.
             runCatching { android.provider.Settings.Secure.putString(r, "enabled_accessibility_services", others.joinToString(":").ifEmpty { null }) }
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({

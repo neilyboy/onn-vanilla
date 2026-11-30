@@ -212,15 +212,28 @@ func provision(o ProvisionOpts, s Setup, log logger) error {
 				allowed[p] = true
 			}
 		}
-		for _, p := range append(append([]string{}, neverRemove...), info.Homes...) {
+		for _, p := range neverRemove {
 			allowed[p] = false
+		}
+		// Stock homes stay as the fallback; other installed launchers (Projectivy…) grab the Home button, so they go.
+		for _, p := range info.Homes {
+			if !userPkgs[p] {
+				allowed[p] = false
+			} else if p != launcherPkg {
+				remove = append(remove, p)
+			}
 		}
 		present, _ := packages(a, "")
 		for _, p := range remove {
 			if !allowed[p] || !present[p] {
 				continue
 			}
-			if err := do("remove "+p, "pm", "uninstall", "-k", "--user", "0", p); err != nil {
+			args := []string{"pm", "uninstall", "-k", "--user", "0", p}
+			// Per-user removal leaves a downloaded app's APK behind, half-installed; remove those completely.
+			if userPkgs[p] {
+				args = []string{"pm", "uninstall", p}
+			}
+			if err := do("remove "+p, args...); err != nil {
 				if err2 := do("disable "+p, "pm", "disable-user", "--user", "0", p); err2 != nil {
 					log("  ! could not remove %s", p)
 					continue

@@ -405,9 +405,9 @@ internal fun GearTile(theme: VanillaTheme, size: androidx.compose.ui.unit.Dp, on
 
 @Composable
 internal fun AppTile(app: AppEntry, theme: VanillaTheme, activity: MainActivity, size: androidx.compose.ui.unit.Dp, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val installed = remember(app) { activity.isInstalled(app) }
+    val installed = remember(app, activity.appsChanged.intValue) { activity.isInstalled(app) }
     DockItem(theme, size, app.label + if (installed) "" else " (not installed)", !installed, modifier, onClick, onLongClick) {
-        val drawable: Drawable? = remember(app) {
+        val drawable: Drawable? = remember(app, installed) {
             if (app.iconUrl.isNotBlank()) null
             else app.packages.firstNotNullOfOrNull { runCatching { activity.packageManager.getApplicationIcon(it) }.getOrNull() }
         }

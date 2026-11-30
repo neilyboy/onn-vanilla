@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var weatherRepo: WeatherRepository
 
     val config = mutableStateOf<LauncherConfig?>(null)
+    /** Bumped on every return to Home, so tiles re-check apps installed or removed meanwhile. */
+    val appsChanged = androidx.compose.runtime.mutableIntStateOf(0)
     val weather = mutableStateOf<Weather?>(null)
     val wallpapers = mutableStateOf<List<String>>(emptyList())
     val homePresses = mutableIntStateOf(0)
@@ -301,6 +303,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         HomeButtonService.visitingStock = false
+        appsChanged.intValue++
         idle.value = false
         lastInput.longValue = System.currentTimeMillis()
         lifecycleScope.launch { delay(3_000); HomeButtonService.heal(this@MainActivity) }

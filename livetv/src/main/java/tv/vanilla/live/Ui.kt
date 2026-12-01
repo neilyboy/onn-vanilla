@@ -170,7 +170,7 @@ private fun TopBar(tabs: List<Tab>, tab: Tab, accent: Color, profile: Profile, p
             val selected = t == tab
             Surface(
                 onClick = { onTab(t) },
-                modifier = Modifier.padding(end = 8.dp).focusRequester(req.getValue(t)).onFocusChanged { if (it.isFocused) onTab(t) }.focusProperties { if (down != null) this.down = down },
+                modifier = Modifier.padding(end = 8.dp).focusRequester(req.getValue(t)).onFocusChanged { if (it.isFocused) onTab(t) }.jump(down, null),
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = Color.Transparent,
@@ -580,7 +580,7 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
     DisposableEffect(chipUp) { a.tabDown.value = chipUp; onDispose { if (a.tabDown.value === chipUp) a.tabDown.value = null } }
     var gridFocused by remember { mutableStateOf(false) }
     var toTop by remember { mutableStateOf(0) }
-    LaunchedEffect(toTop, selected) { gridState.scrollToItem(0) }
+    LaunchedEffect(toTop, selected, letter) { gridState.scrollToItem(0) }
     DisposableEffect(Unit) {
         val h: () -> Boolean = { if (gridFocused) { toTop++; runCatching { chipFocus.requestFocus() }; true } else false }
         a.tabBack = h
@@ -623,7 +623,7 @@ private fun GuideTab(a: MainActivity, c: LiveConfig?, accent: Color, favoritesOn
                 Surface(
                     onClick = { group = g },
                     modifier = (if (sel) Modifier.focusRequester(chipFocus) else Modifier).onFocusChanged { if (it.isFocused) hovered = g }
-                        .focusProperties { if (selected == LOCALS_NATIONAL) down = netFocus else if (letters.isNotEmpty()) down = azFocus else if (rows.isNotEmpty()) down = nowFocus },
+                        .jump(if (selected == LOCALS_NATIONAL) netFocus else if (letters.isNotEmpty()) azFocus else if (rows.isNotEmpty()) nowFocus else null, null),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = if (sel) accent.copy(alpha = 0.85f) else Palette.card,
@@ -696,6 +696,12 @@ private val LOCAL_NET_RE = Regex(""":\s*(ABC|CBS|NBC|FOX|PBS|CW|My|IND)\b""")
 /** Network of a Locals National channel, from names like "Peoria: CBS 31 WMBD". */
 fun localNetwork(name: String): String? = LOCAL_NET_RE.find(name)?.groupValues?.get(1)
 
+/** Down/Up to [down]/[up] when it's on screen, else normal focus search: an unattached FocusRequester throws. */
+private fun Modifier.jump(down: FocusRequester?, up: FocusRequester?) = onPreviewKeyEvent { ev ->
+    val t = if (ev.type != KeyEventType.KeyDown) null else when (ev.key) { Key.DirectionDown -> down; Key.DirectionUp -> up; else -> null }
+    t != null && runCatching { t.requestFocus() }.isSuccess
+}
+
 @Composable
 private fun <T> SubChips(values: List<T>, current: T, label: (T) -> String, accent: Color, modifier: Modifier, down: FocusRequester? = null, first: FocusRequester? = null, up: FocusRequester? = null, onPick: (T) -> Unit) {
     LazyRow(modifier.padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -704,7 +710,7 @@ private fun <T> SubChips(values: List<T>, current: T, label: (T) -> String, acce
             Surface(
                 onClick = { onPick(v) },
                 modifier = (if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier)
-                    .onFocusChanged { if (it.isFocused) onPick(v) }.focusProperties { if (down != null) this.down = down; if (up != null) this.up = up },
+                    .onFocusChanged { if (it.isFocused) onPick(v) }.jump(down, up),
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = if (sel) accent.copy(alpha = 0.6f) else Palette.card, focusedContainerColor = Palette.text,

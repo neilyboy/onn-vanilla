@@ -107,6 +107,23 @@ class PlayerActivity : ComponentActivity() {
     private val stallCheck = Runnable { if (buffering.value) reconnect() }
     private val retune = Runnable { tune(index.intValue, keepPrevious = true) }
     // Live TV never gives up on its own: back off to one try every 15 s until the feed returns or you change channel.
+    private var relisting = false
+    /** 404 means Dispatcharr rebuilt the lineup and this channel got a new id: reload it and find the channel again. */
+    private fun relist() {
+        val cur = Repo.channels.getOrNull(index.intValue) ?: return reconnect()
+        relisting = true
+        error.value = "Updating channel list…"
+        lifecycleScope.launch {
+            val list = withContext(Dispatchers.IO) { runCatching { Repo.loadPlaylist(this@PlayerActivity, Repo.feeds) }.getOrNull() }
+            relisting = false
+            val i = list?.let { l -> l.indexOfFirst { it.name == cur.name && it.group == cur.group }.takeIf { it >= 0 }
+                ?: l.indexOfFirst { it.name == cur.name && it.number == cur.number } }
+            if (i == null || i < 0 || list[i].url == cur.url) { reconnect(); return@launch }
+            retries = 0
+            tune(i)
+        }
+    }
+
     private fun reconnect() {
         window.decorView.removeCallbacks(retune)
         // A game with other feeds: after two failed reconnects, move to the next channel showing it.
@@ -155,7 +172,10 @@ class PlayerActivity : ComponentActivity() {
                 // A live feed only "ends" when Dispatcharr or the provider drops the connection.
                 if (state == Player.STATE_ENDED) reconnect()
             }
-            override fun onPlayerError(e: PlaybackException) = reconnect()
+            override fun onPlayerError(e: PlaybackException) {
+                val code = (e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+                if (code == 404 && !relisting) relist() else reconnect()
+            }
     }
 
     private fun tune(i: Int, keepPrevious: Boolean = false) {

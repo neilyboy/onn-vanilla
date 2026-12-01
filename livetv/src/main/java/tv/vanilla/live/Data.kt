@@ -563,6 +563,9 @@ object Repo {
 
     fun playlistAgeMs(ctx: Context) = chanCache(ctx).let { if (it.exists()) System.currentTimeMillis() - it.lastModified() else Long.MAX_VALUE }
 
+    /** Last feeds MainActivity loaded, so the player can refresh a lineup whose channel ids changed. */
+    @Volatile var feeds: List<Feed> = emptyList()
+
     fun feedsKey(feeds: List<Feed>) = feeds.joinToString("|") { it.m3u }
 
     /** Loads every feed and merges them; a feed that fails is skipped unless all of them do. */

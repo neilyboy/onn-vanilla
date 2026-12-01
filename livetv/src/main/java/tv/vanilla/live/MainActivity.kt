@@ -368,6 +368,7 @@ class MainActivity : ComponentActivity() {
             val l = Look.load(this@MainActivity) ?: Look.fromJson(runCatching { org.json.JSONObject(cfgText ?: "{}").optJSONObject("livetv")?.optJSONObject("look") }.getOrNull())
             look.value = l; Palette.apply(l)
             val feeds = c.feeds()
+            Repo.feeds = feeds
             val feedsKey = Repo.feedsKey(feeds)
             if (feeds.isEmpty()) {
                 status.value = "setup"
